@@ -17,13 +17,12 @@ Require Import VeriFFI.library.meta.
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
 Import ListNotations.
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
 (* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation
-       ListNotations
-       MetaCoqNotations.
+Import MonadNotation.
+Open Scope monad.
 
 Require Import VeriFFI.generator.GraphPredicate.
 

@@ -9,8 +9,8 @@ Require Import VeriFFI.library.meta.
 
 Require Import VeriFFI.generator.Rep.
 Local Obligation Tactic := gen.
-MetaCoq Run (gen_for nat).
-MetaCoq Run (desc_gen S).
+MetaRocq Run (gen_for nat).
+MetaRocq Run (desc_gen S).
 
 Require Import VeriFFI.examples.uint63nat.prog.
 

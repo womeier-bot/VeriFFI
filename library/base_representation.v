@@ -61,6 +61,8 @@ Inductive rep_type :=
   | repOut : GC_Pointer -> rep_type
   | repNode : VType -> rep_type.
 
+Print raw_field.
+
 (** Conversion functions between raw_field, the representation type of fields in Shengyi's graphs, and our rep_type from outside.
 
 raw_field = option (Z + GC_Pointer)
@@ -75,16 +77,16 @@ Given this information, we can determine the goal node.
 
 Definition field_rep (g : graph) (v : VType) (n : nat) (raw : raw_field) : rep_type := (
   match raw with
- | None => repNode (dst g (v, n))
- | Some (inl z) => repZ z
- | Some (inr p) => repOut p
+ | RawInternal  => repNode (dst g (v, n))
+ | RawUnboxed z => repZ z
+ | RawOutlier p => repOut p
 end).
 
 Definition rep_field (x : rep_type) : raw_field :=
   match x with
-  | repZ z => Some (inl z)
-  | repOut p => Some (inr p)
-  | repNode _ => None
+  | repZ z => RawUnboxed z
+  | repOut p => RawOutlier p
+  | repNode _ => RawInternal
 end.
 
 

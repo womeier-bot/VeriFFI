@@ -1,5 +1,5 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 Require Import VeriFFI.examples.array.prog.
 
-CertiCoq Compile -build_dir "examples/array/" -file "prog" prog.
-CertiCoq Generate Glue -build_dir "examples/array" -file "glue" [ option, nat, C.MI ].
+CertiRocq Compile -build_dir "examples/array/" -file "prog" prog.
+CertiRocq Generate Glue -build_dir "examples/array" -file "glue" [ option, nat, C.MI ].

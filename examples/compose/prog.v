@@ -1,4 +1,4 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 
 Module Type Compose.
   Axiom compose : forall {A B C}, (B -> C) -> (A -> B) -> (A -> C).
@@ -8,7 +8,7 @@ Module C : Compose.
   Axiom compose : forall {A B C}, (B -> C) -> (A -> B) -> (A -> C).
 End C.
 
-CertiCoq Register [
+CertiRocq Register [
     C.compose => "compose" with tinfo
   ] Include [ "prims.h" ].
 

@@ -1,5 +1,5 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 Require Import VeriFFI.examples.uint63nat.prog.
 
-CertiCoq Compile -build_dir "examples/uint63nat/" -file "prog" prog.
-CertiCoq Generate Glue -build_dir "examples/uint63nat" -file "glue" [ nat ].
+CertiRocq Compile -build_dir "examples/uint63nat/" -file "prog" prog.
+CertiRocq Generate Glue -build_dir "examples/uint63nat" -file "glue" [ nat ].

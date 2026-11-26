@@ -126,7 +126,7 @@ Instance Rep_conditional  (A : Type) `(InGraph_A : InGraph A)
 
 (* Function Spec
 
-- This is the definition of a Coq function from X to Y/the specification that hopefully CertiCoq
+- This is the definition of a Coq function from X to Y/the specification that hopefully CertiRocq
 should be able to guarantee. 
 - The function specification is dependent on (representable) input and output types and a representable 
 environment type. 
@@ -160,7 +160,7 @@ POST [ int_or_ptr_type ]
   SEP (full_gc g' t_info' roots' outlier ti sh).
 
 (* This means that for any Coq function f : X -> Y, 
-   CertiCoq has to provide the above lemma for an arbitrary A, InGraph_A, env : A. 
+   CertiRocq has to provide the above lemma for an arbitrary A, InGraph_A, env : A. 
 *)
 
     Record closure  := { 

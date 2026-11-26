@@ -8,8 +8,8 @@ Require Import ExtLib.Structures.Monads
                ExtLib.Data.Monads.OptionMonad
                ExtLib.Data.String.
 
-Require MetaCoq.Template.All.
-Require Import MetaCoq.Common.BasicAst.
+Require MetaRocq.Template.All.
+Require Import MetaRocq.Common.BasicAst.
 
 (* Import monad_utils.MCMonadNotation. *)
 (* Open Scope monad_scope. *)
@@ -190,8 +190,8 @@ Section Ctor_Info.
 
 End Ctor_Info.
 
-Module MetaCoqNotations.
-  Import MetaCoq.Template.All.
+Module MetaRocqNotations.
+  Import MetaRocq.Template.All.
 
   (* Recursive quoting *)
   Notation "<%% x %%>" :=
@@ -221,15 +221,15 @@ Module MetaCoqNotations.
           run_template_program (tmQuote x) p))
     (only parsing).
   (* Compute <? option ?>. *)
-End MetaCoqNotations.
+End MetaRocqNotations.
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
-(* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
+(* Warning: MetaRocq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation
-       ListNotations
-       MetaCoqNotations.
+
+From MetaRocq.Utils Require Import monad_utils.
+Import MonadNotation.
 
 (* Alias to distinguish terms that are NOT in de Bruijn notation. *)
 Definition named_term : Type := term.
@@ -249,7 +249,7 @@ Definition ident_eq (x y : ident) : bool :=
 
 Module DB.
   (* Inspired by code written by John Li but changed slightly.
-     We should eventually consider making a MetaCoq_utils module. *)
+     We should eventually consider making a MetaRocq_utils module. *)
   (* Takes a named representation and converts it into the de Bruijn representation. *)
   Definition deBruijn' (ctx : list name) (t : named_term) : TemplateMonad term :=
     let fix find_in_ctx (count : nat) (id : ident) (ctx : list name) : option nat :=
@@ -334,7 +334,8 @@ Module DB.
              arr' <- monad_map (go ctx) arr ;;
              default' <- go ctx default ;;
              type' <- go ctx type ;;
-             ret (tArray u arr' default' type')
+             ret (tArray u arr' default' type') 
+        | tString s => ret (tString s)
         end
     in go ctx t.
 
@@ -419,6 +420,7 @@ Module DB.
              default' <- go ctx default ;;
              type' <- go ctx type ;;
              ret (tArray u arr' default' type')
+        | tString s => ret (tString s)
         end
     in go ctx t.
 
@@ -427,7 +429,7 @@ Module DB.
 
   (* Example usage for deBruijn:
 
-   MetaCoq Run (t <- DB.deBruijn
+   MetaRocq Run (t <- DB.deBruijn
                       (tLambda (mkBindAnn (nNamed "x") Relevant)
                                 <% bool %> (tVar "x"))%string ;;
                 t' <- tmUnquoteTyped (bool -> bool) t ;;
@@ -436,13 +438,13 @@ Module DB.
 
   (* Example usage for undeBruijn:
 
-   MetaCoq Run (t <- DB.undeBruijn <% fun (x : bool) => x %> ;;
+   MetaRocq Run (t <- DB.undeBruijn <% fun (x : bool) => x %> ;;
                 tmPrint t).
   *)
 
   (* Round trip test:
 
-  MetaCoq Run (t <- DB.undeBruijn
+  MetaRocq Run (t <- DB.undeBruijn
                       <% fix f (x y : nat) :=
                            match x with S x' => f x' (S y) | O => y end %> ;;
                t <- DB.deBruijn t ;;
@@ -542,4 +544,5 @@ Module ConstSubstitution.
     | nil => u
     | (id, t) :: l' => named_subst_all l' (named_subst t id u)
     end.
-End ConstSubstitution.
+ End ConstSubstitution.
+ 

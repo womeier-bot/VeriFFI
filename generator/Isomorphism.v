@@ -34,20 +34,20 @@ graph_predicate g outliers x p
 -> match p with
 | repNode v' => path_lemmas.reachable_through_set 
   (CertiGraph.graph.graph_model.pg_lg g)
-   (CertiGraph.lib.List_ext.filter_sum_right (map roots_rep_type roots)) v'
+   (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v'
 | _ => True
 end.
 Proof. 
 Set Printing All.
 intros has_v VV. intros.
 destruct p; eauto.
-exists v. split. 
-+ rewrite <- CertiGraph.lib.List_ext.filter_sum_right_In_iff. 
+exists v. split.  
++ rewrite <- (CertiGraph.lib.List_ext.filter_proj_In_iff exterior_proj_vertex_spec).
   rewrite in_map_iff.  exists (repNode v).
   split; eauto.
 + apply path_lemmas.reachable_refl. apply VV.
 eapply has_v.  eapply H.
-Qed.
+Qed. 
 
 Lemma reachable_suc (g : LGraph) v roots n m:
 (n < m) %nat->
@@ -58,9 +58,9 @@ src_edge ((CertiGraph.graph.graph_model.pg_lg g)) ->
 edge_valid g ->
 graph_has_v g v ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g) 
-       (List_ext.filter_sum_right (map roots_rep_type roots)) v ->
+       (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots)) (graph_model.dst (graph_model.pg_lg g) 
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) (graph_model.dst (graph_model.pg_lg g) 
   (v, n%nat)).
 Proof.
 intros lt_n_m Hl VV ND src_edge EV H H0. 
@@ -98,17 +98,17 @@ Qed.
 Lemma iso_graph_has_v (g g': LGraph) vmap12 vmap21 emap12 emap21 v (roots: list rep_type) (roots' : roots_t) : 
 vertex_valid g -> vertex_valid g' ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots)) v ->
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v ->
 graph_isomorphism.label_preserving_graph_isomorphism_explicit
-        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
-        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_sum_right roots')) vmap12 vmap21 emap12
+        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)))
+        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_proj exterior_proj_vertex  roots')) vmap12 vmap21 emap12
         emap21
 -> graph_has_v g v ->
 graph_has_v g' (vmap12 v). 
 Proof. 
-  intros VV VG'. intros. 
+  intros VV VG'. intros.  
   assert (vvalid_v : graph_model.vvalid ( CertiGraph.graph.graph_model.pg_lg(subgraph2.reachable_sub_labeledgraph g 
-    (CertiGraph.lib.List_ext.filter_sum_right (map roots_rep_type roots)))) v).
+    (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)))) v).
       { simpl. unfold predicate_vvalid. split. 
       unfold vertex_valid in VV. eapply VV. assumption.
         eauto. } 
@@ -117,23 +117,23 @@ Proof.
       unfold vertex_valid in *. rewrite <- VG'. 
       simpl in vvalid_v. unfold predicate_vvalid in vvalid_v. 
       eapply vvalid_v.
-Qed.
+Qed. 
 
 Lemma vlabel_vmap (g g' : LGraph) vmap12  vmap21 emap12 emap21 v (roots : list rep_type) (roots': roots_t ): 
 vertex_valid g ->
 graph_isomorphism.label_preserving_graph_isomorphism_explicit
-        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
-        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_sum_right roots')) vmap12 vmap21 emap12
+        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)))
+        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_proj exterior_proj_vertex  roots')) vmap12 vmap21 emap12
         emap21 ->
         graph_has_v g v ->
         path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots)) v ->
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v ->
 graph_model.vlabel g v =
 graph_model.vlabel g' (vmap12 v).
 Proof. 
-intros.
+intros. 
 assert (graph_model.vlabel g v = graph_model.vlabel ((subgraph2.reachable_sub_labeledgraph g
-(CertiGraph.lib.List_ext.filter_sum_right (map roots_rep_type roots)))) v)
+(List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)))) v)
 as -> by reflexivity.
 erewrite graph_isomorphism.vlabel_iso; try apply H0.  reflexivity. 
 simpl. unfold predicate_vvalid. split. 
@@ -149,7 +149,7 @@ src_edge ((CertiGraph.graph.graph_model.pg_lg g)) ->
 edge_valid g ->
 graph_has_v g v ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g) 
-       (List_ext.filter_sum_right (map roots_rep_type roots)) v ->
+       (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v ->
 match graph_model.vlabel g v with
                    | {| raw_mark := raw_mark; raw_fields := raws; raw_color := raw_color; raw_tag := k |} =>
                        if raw_mark
@@ -165,7 +165,7 @@ In p' ps ->
 match p' with
 | repNode v' =>
     path_lemmas.reachable_through_set (graph_model.pg_lg g)
-      (List_ext.filter_sum_right (map roots_rep_type roots)) v'
+      (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v'
 | _ => True
 end.
 Proof. 
@@ -182,22 +182,23 @@ clear - compatible_g H6.
   - inversion H6. 
   - destruct H6. 
     + exists x. exists n. 
-      split; eauto. congruence.
-      subst. apply List_ext.filter_sum_right_In_iff.
-      simpl in *. destruct x.
-      destruct s; simpl in *; try congruence.
+      split; eauto. congruence. 
+      subst. rewrite <- (CertiGraph.lib.List_ext.filter_proj_In_iff
+               field_proj_edge_spec). 
+      simpl in *. destruct x; simpl in *; try congruence.
       left. reflexivity. 
     + destruct (IHcompatible_g H0) as (x'&n'&H1&H2).
      exists x'. exists n'. split; eauto. 
-     apply List_ext.filter_sum_right_In_iff. 
-     apply List_ext.filter_sum_right_In_iff in H2.
-     simpl. replace (n+1) with (S n) by lia. destruct x. destruct s. now right. now right. now right. 
+rewrite <- (CertiGraph.lib.List_ext.filter_proj_In_iff
+               field_proj_edge_spec). 
+rewrite <- (CertiGraph.lib.List_ext.filter_proj_In_iff
+               field_proj_edge_spec) in H2.
+     simpl. replace (n+1) with (S n) by lia. destruct x.  now right. now right. now right. 
  }
-  destruct x; eauto. 
-  * destruct s; simpl in *; try congruence.
-  * simpl in H'. inversion H'.
+  destruct x; eauto; simpl in *; try congruence. 
+simpl in H'. inversion H'.
   eapply reachable_suc; eauto.
-Qed.
+Qed. 
 
 Require Import Coq.Program.Equality.
 
@@ -208,9 +209,12 @@ Proof.
   simpl. eauto. 
 Qed.
 
+Print raw_field.
+
 Lemma make_fields'_In : 
-forall (l : list (option (Z + GC_Pointer))) v n m , 
-       nth_error l m = Some None -> In (inr (v, (m + n))) (make_fields' l v n).
+forall l (v: VType) n m , 
+       nth_error l m = Some RawInternal -> 
+  In (FieldEdge (v, (m + n))) (make_fields' l v n).
 Proof.
  clear. intros l. induction l; intros; eauto. 
      - destruct m; simpl in H; congruence. 
@@ -219,9 +223,8 @@ Proof.
        + simpl in H. specialize (IHl v (n + 1) m H).
        replace (m + (n + 1)) with (S m + n) in IHl  by lia.
         destruct a; eauto. 
-        * destruct s; eauto. 
-          -- right; eauto.
-          -- right; eauto. 
+        * right; eauto.
+        * right; eauto. 
         * right; eauto. 
   Qed.
 
@@ -236,12 +239,12 @@ edge_valid g ->
 no_dangling_dst g ->
 graph_has_v g v ->
 graph_isomorphism.label_preserving_graph_isomorphism_explicit
-        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
+        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex (map roots_rep_type roots)))
         (subgraph2.reachable_sub_labeledgraph g'
-           (List_ext.filter_sum_right (map (root_map vmap12) (map roots_rep_type roots)))) vmap12 vmap21
+           (List_ext.filter_proj exterior_proj_vertex (map (exterior_map vmap12) (map roots_rep_type roots)))) vmap12 vmap21
         emap12 emap21 ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots)) v ->
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v ->
  base_representation.compatible g' (vmap12 v) 0 (raw_fields (graph_model.vlabel g v)) (map (meta.lift vmap12) ps).
 Proof. 
 intros H2 src_edge src_edge' VV ELS ELS' EV ND  has_g_v H12 R.
@@ -276,7 +279,7 @@ simpl in H0. rewrite skipn_length in H0. lia.
  }
 rewrite H0 in IHps.
 assert (xs = skipn (S n) ((raw_fields (graph_model.vlabel g v)))).
-{ symmetry. eapply MCList.skipn_n_Sn; eauto. }
+{ symmetry. eapply MRList.skipn_n_Sn; eauto. }
 rewrite H1.
 
 constructor. 
@@ -288,20 +291,20 @@ constructor.
  simpl.
   unfold field_rep. 
   destruct x eqn:H_x; try eauto. 
-++ eauto.  destruct s; eauto.  
-++ 
+++ eauto. 
 assert (In_edge: In (v, n) (get_edges g (fst (v, n)))). 
 { 
   simpl. unfold get_edges. unfold make_fields.
-  eapply List_ext.filter_sum_right_In_iff.
+rewrite <- (CertiGraph.lib.List_ext.filter_proj_In_iff
+               field_proj_edge_spec).
 
   clear - H. remember ((raw_fields (graph_model.vlabel g v))) as ys.
   clear Heqys.
-  assert (exists ys1, length ys1 = n /\ ys = ys1 ++ None :: xs).
+  assert (exists ys1, length ys1 = n /\ ys = ys1 ++ RawInternal :: xs).
  { rewrite <- (firstn_skipn n ys).
    exists (firstn n ys). split. 
    - eapply firstn_length_le.
-   assert (Datatypes.length (None :: xs) = Datatypes.length (skipn n ys)).
+   assert (Datatypes.length (RawInternal :: xs) = Datatypes.length (skipn n ys)).
    rewrite <- H. reflexivity.
    simpl in H0. rewrite skipn_length in H0. lia. 
   -  rewrite <- H. reflexivity.
@@ -316,7 +319,7 @@ assert (In_edge: In (v, n) (get_edges g (fst (v, n)))).
 
 assert (evalid_suc: predicate_evalid (graph_model.pg_lg g)
 (path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots))) (v, n%nat)).
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots))) (v, n%nat)).
   {   
   split; try split. 
      +++ apply EV. unfold graph_has_e. 
@@ -342,23 +345,23 @@ eauto. }
 destruct (emap12 (v, n%nat)).
 cbn in *. congruence.
 eauto.
-Qed.
+Qed. 
 
 Lemma graph_cRep_iso v vmap12 vmap21 emap12 emap21 g g' 
 (roots : list rep_type) (roots': roots_t )  t n ps : 
 vertex_valid g -> vertex_valid g' ->
 src_edge ((CertiGraph.graph.graph_model.pg_lg g)) ->
 src_edge ((CertiGraph.graph.graph_model.pg_lg g')) ->
-roots' = map (root_map vmap12) (map roots_rep_type roots) ->
+roots' = map (exterior_map vmap12) (map roots_rep_type roots) ->
 edge_label_same g -> 
 edge_label_same g' ->
 edge_valid g ->
 no_dangling_dst g ->
 path_lemmas.reachable_through_set (graph_model.pg_lg g)
-  (List_ext.filter_sum_right (map roots_rep_type roots)) v -> 
+  (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v -> 
 graph_isomorphism.label_preserving_graph_isomorphism_explicit
-(subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
-(subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_sum_right roots')) vmap12 vmap21 emap12
+(subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)))
+(subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_proj exterior_proj_vertex  roots')) vmap12 vmap21 emap12
 emap21 ->
 Datatypes.length ps = N.to_nat n ->
 graph_cRep g (repNode v) (boxed t n) ps ->

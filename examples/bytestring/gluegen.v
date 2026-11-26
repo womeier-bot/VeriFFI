@@ -1,7 +1,7 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 Require Import String.
 Require Import VeriFFI.examples.bytestring.prog.
 
-CertiCoq Compile -build_dir "examples/bytestring/" -file "prog" prog.
-CertiCoq Generate Glue -build_dir "examples/bytestring" -file "glue"
+CertiRocq Compile -build_dir "examples/bytestring/" -file "prog" prog.
+CertiRocq Generate Glue -build_dir "examples/bytestring" -file "glue"
   [ unit, nat, bool, string, C.MI ].

@@ -238,7 +238,7 @@ rewrite !prop_true_andp by auto.
 Exists (outlier_rep outlier 
        * before_gc_thread_info_rep sh t_info ti
        * ti_token_rep (ti_heap t_info) (ti_heap_p t_info)
-       * gc_spec.all_string_constants Ers gv)%logic.
+       * spatial_gcgraph.all_string_constants Ers gv)%logic.
 apply andp_right.
 cancel.
 apply prop_right.

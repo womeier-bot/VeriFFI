@@ -1,5 +1,5 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 Require Import VeriFFI.examples.compose.prog.
 
-CertiCoq Compile -build_dir "examples/compose/" -file "prog" prog.
-CertiCoq Generate Glue -build_dir "examples/compose" -file "glue" [ ].
+CertiRocq Compile -build_dir "examples/compose/" -file "prog" prog.
+CertiRocq Generate Glue -build_dir "examples/compose" -file "glue" [ ].

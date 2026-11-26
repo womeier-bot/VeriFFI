@@ -1,4 +1,4 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 
 Require Import ZArith.
 Require Import Psatz.
@@ -19,7 +19,7 @@ Module C : UInt63.
   Axiom mul : t -> t -> t.
 End C.
 
-CertiCoq Register [
+CertiRocq Register [
     C.from_nat => "uint63_from_nat",
     C.to_nat => "uint63_to_nat" with tinfo,
     C.add => "uint63_add"

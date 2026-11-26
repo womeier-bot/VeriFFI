@@ -4,11 +4,12 @@ Require Import VeriFFI.generator.GraphPredicate.
 Require Import VeriFFI.generator.InGraph.
 Require Import VeriFFI.generator.CtorDesc.
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
 (* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation.
+Import MonadNotation.
+Open Scope monad.
 
 Definition gen_for {kind : Type} (Tau : kind) : TemplateMonad unit :=
   @graph_predicate_gen kind Tau ;;

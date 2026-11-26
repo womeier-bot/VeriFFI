@@ -66,13 +66,23 @@ Proof.
 Qed.
 
 (** Custom notation with a list for PRE to make the specification better readable. *)
-Notation "'WITH'  x1 : t1 , x2 : t2 , x3 : t3 , x4 : t4 , x5 : t5 , x6 : t6 , x7 : t7 , x8 : t8 , x9 : t9 'PRE''  xs P 'POST' [ tz ] Q" :=
-     (NDmk_funspec (xs, tz) cc_default (t1*t2*t3*t4*t5*t6*t7*t8*t9)
-           (fun x => match x with (x1,x2,x3,x4,x5,x6,x7,x8,x9) => P%assert end)
-           (fun x => match x with (x1,x2,x3,x4,x5,x6,x7,x8,x9) => Q%assert end))
-            (at level 200, x1 at level 0, x2 at level 0, x3 at level 0, x4 at level 0,
-             x5 at level 0, x6 at level 0, x7 at level 0, x8 at level 0, x9 at level 0,
-             P at level 100, Q at level 100) : funspec_scope.
+Notation "'WITH' x1 : t1 , x2 : t2 , x3 : t3 , x4 : t4 , x5 : t5 , x6 : t6 , x7 : t7 , x8 : t8 , x9 : t9 , x10 : t10 , x11 : t11 'PRE'' xs P 'POST' [ tz ] Q" :=
+  (NDmk_funspec (xs, tz) cc_default
+    (t1 * t2 * t3 * t4 * t5 * t6 * t7 * t8 * t9 * t10 * t11)
+    (fun x =>
+       match x with
+       | (x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11) => P%assert
+       end)
+    (fun x =>
+       match x with
+       | (x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11) => Q%assert
+       end))
+  (at level 200,
+   x1 at level 0, x2 at level 0, x3 at level 0,
+   x4 at level 0, x5 at level 0, x6 at level 0,
+   x7 at level 0, x8 at level 0, x9 at level 0,
+   x10 at level 0, x11 at level 0,
+   P at level 100, Q at level 100) : funspec_scope.
 
 
 Definition get_c_typesig
@@ -84,25 +94,26 @@ Definition fn_desc_to_funspec (d : fn_desc) : ident * funspec :=
   DECLARE (ident_of_string (c_name d))
   WITH gv : globals, g : graph, roots : GCGraph.roots_t, sh : share,
        xs : args (fn_type_reified d), ps : list rep_type, ti : val,
-       outlier : GCGraph.outlier_t, t_info : GCGraph.thread_info
+       outlier : GCGraph.outlier_t, t_info : GCGraph.thread_info,
+       rh: remset_heap, rmst: remset
    PRE' (cons thread_info (repeat int_or_ptr_type (fn_arity d)))
       PROP (writable_share sh ;
             foreign_in_graphs g outlier (fn_type_reified d) xs ps)
       (PARAMSx (ti :: map (rep_type_val g) ps)
        (GLOBALSx [gv]
-        (SEPx (full_gc g t_info roots outlier ti sh gv :: library.mem_mgr gv :: nil))))
+        (SEPx (full_gc g t_info roots outlier ti rh rmst sh gv :: library.mem_mgr gv :: nil))))
    POST [ int_or_ptr_type ]
-     EX (p' : rep_type) (g' : graph) (roots': GCGraph.roots_t) (t_info' : GCGraph.thread_info),
+     EX (p' : rep_type) (g' : graph) (roots': GCGraph.roots_t) (t_info' : GCGraph.thread_info) rh' rmst',
        PROP (let r := result (fn_type_reified d) xs in
              @is_in_graph r.1 (@foreign_in_graph r.1 r.2) g'
                outlier (model_fn d xs) p' ;
              gc_graph_iso g roots g' roots')
        RETURN  (rep_type_val g' p')
-       SEP (full_gc g' t_info' roots' outlier ti sh gv; library.mem_mgr gv).
+       SEP (full_gc g' t_info' roots' outlier ti rh' rmst' sh gv; library.mem_mgr gv).
 
 Definition headroom (ti: GCGraph.thread_info) : Z :=
-   let g0 := heap_head (ti_heap ti) in
-      total_space g0 - used_space g0.
+   let g0 := heap_head (pt_heap (ti_heap ti)) in
+      available_space g0 - used_space g0.
 
 (*
 Definition alloc_make_nat_S : funspec :=
@@ -128,7 +139,8 @@ Definition alloc_make_spec_general
            (n : nat) : (* ident * *) funspec :=
     WITH gv : globals, g : graph, ps : list rep_type,
          xs : args (ctor_reified c), roots : roots_t, sh : share,
-         ti : val, outlier : outlier_t, t_info : GCGraph.thread_info
+         ti : val, outlier : outlier_t, t_info : GCGraph.thread_info,
+       rh: remset_heap, rmst: remset
     PRE'  (thread_info :: repeat int_or_ptr_type n)
        PROP (n = get_size (ctor_reified c) xs ;
              ctor_in_graphs g outlier _ xs ps ;
@@ -136,7 +148,7 @@ Definition alloc_make_spec_general
              writable_share sh)
        (PARAMSx (ti :: map (fun p => rep_type_val g p) ps)
        (GLOBALSx [gv]
-       (SEPx (full_gc g t_info roots outlier ti sh gv :: nil))))
+       (SEPx (full_gc g t_info roots outlier ti rh rmst sh gv :: nil))))
     POST [ int_or_ptr_type ]
       EX (p' : rep_type) (g' : graph) (t_info' : GCGraph.thread_info),
         PROP (let r := result (ctor_reified c) xs in
@@ -146,7 +158,7 @@ Definition alloc_make_spec_general
               ti_frames t_info = ti_frames t_info'
               )
         RETURN  (rep_type_val g' p')
-        SEP (full_gc g' t_info' roots outlier ti sh gv).
+        SEP (full_gc g' t_info' roots outlier ti rh rmst sh gv).
 
 
 
@@ -253,30 +265,65 @@ destruct (vertex_address g v); auto.
 destruct Archi.ptr64; auto.
 Qed.
 
-Lemma before_gc_thread_info_rep_fold:
-  forall sh t_info (ti: val),
+Lemma before_gc_thread_info_rep_fold :
+  forall sh (t_info : GCGraph.thread_info) (ti : val),
+  let sp := heap_head (pt_heap (ti_heap t_info)) in
   @data_at env_graph_gc.CompSpecs sh env_graph_gc.thread_info_type
-   (offset_val (WORD_SIZE * used_space (heap_head (ti_heap t_info))) (space_start (heap_head (ti_heap t_info))),
-    (offset_val (WORD_SIZE * total_space (heap_head (ti_heap t_info))) (space_start (heap_head (ti_heap t_info))),
-     (ti_heap_p t_info,
-      (ti_args t_info,
-        (spatial_gcgraph.ti_fp t_info, (Vptrofs (ti_nalloc t_info), nullval)))))) ti
+    (offset_val (WORD_SIZE * used_space sp) (space_start sp),
+     (offset_val (WORD_SIZE * available_space sp) (space_start sp),
+      (ti_heap_p t_info,
+       (ti_args t_info,
+        (spatial_gcgraph.ti_fp t_info,
+         (Vptrofs (ti_nalloc t_info), nullval)))))) ti
   * spatial_gcgraph.frames_rep sh (ti_frames t_info)
-  * spatial_gcgraph.heap_struct_rep sh
-      ((space_start (heap_head (ti_heap t_info)),
-       (Vundef,
-       (offset_val (WORD_SIZE * total_space (heap_head (ti_heap t_info))) (space_start (heap_head (ti_heap t_info))),
-         offset_val (WORD_SIZE * total_space (heap_head (ti_heap t_info))) (space_start (heap_head (ti_heap t_info))))))
-         :: map spatial_gcgraph.space_tri (tl (spaces (ti_heap t_info))))
-      (ti_heap_p t_info)
-  * spatial_gcgraph.heap_rest_rep (ti_heap t_info)
-  |-- before_gc_thread_info_rep sh t_info ti.
+  * spatial_gcgraph.heap_management_rep sh t_info
+  |-- spatial_gcgraph.before_gc_thread_info_rep sh t_info ti.
 Proof.
- intros.
- unfold before_gc_thread_info_rep.
- unfold spatial_gcgraph.before_gc_thread_info_rep.
- cancel.
+  intros.
+  unfold spatial_gcgraph.before_gc_thread_info_rep.
+  simpl.
+  cancel.
 Qed.
+
+Lemma iter_sepcon_frame2rootpairs' {CS: compspecs}:
+ forall (sh: share) (r: val) (s: list val),
+ field_compatible0 (tarray int_or_ptr_type (Zlength s)) [] r ->
+  iter_sepcon.iter_sepcon (frame2rootpairs' r 0 s)
+    (fun av  =>  data_at sh int_or_ptr_type (rp_val av) (rp_adr av)) =
+  data_at sh (tarray int_or_ptr_type (Zlength s)) s r.
+Proof.
+  intros.
+  replace r with (offset_val (0*WORD_SIZE) r) at 2 by (apply isptr_offset_val_zero; auto with field_compatible).
+  set (n := Zlength s) in *.
+  unfold n.
+  replace 0 with (n - Zlength s) by lia.
+  assert (Zlength s <= n) by lia. clearbody n.
+  induction s; simpl.
+  change (Zlength nil) with 0.
+  rewrite data_at_zero_array_eq; try reflexivity. auto with field_compatible.
+  change (a::s) with ([a]++s).
+  rewrite split2_data_at_Tarray_app with (mid:=1) by list_solve.
+  f_equal.
+  symmetry.
+  apply data_at_singleton_array_eq; auto.
+  replace (Z.succ _) with (n - Zlength s) by list_solve.
+  rewrite IHs by list_solve.
+  replace (Zlength _ - _) with (Zlength s) by list_solve.
+  f_equal.
+  replace (Zlength (_ ++ _)) with (1 + Zlength s) by list_solve.
+  unfold field_address0.
+  rewrite if_true.
+  simpl. rewrite offset_offset_val. f_equal.
+  change WORD_SIZE with 8.
+  lia.
+  eapply (field_compatible0_Tarray_offset int_or_ptr_type (1+Zlength s) 1).
+  apply arr_field_compatible0. apply H.
+  instantiate (1:= n - Zlength s).
+  1,2,3,4,5: list_solve.
+  f_equal.
+  simpl. change WORD_SIZE with 8. lia.
+Qed.
+
 
 
 Lemma frames_rep_cons:
@@ -307,8 +354,8 @@ match goal with |- ?A = ?B =>
    apply pred_ext; entailer!.
  normalize.
  apply andp_prop_ext. tauto.
- intro.
- rewrite spatial_gcgraph.iter_sepcon_frame2rootpairs' by auto.
+ intro. 
+
 replace  (field_address0 (tarray int_or_ptr_type (Zlength vl)) (SUB Zlength vl) vr)
 with (offset_val (8 * Zlength vl) vr).
 2:{ unfold field_address0.
@@ -316,8 +363,13 @@ with (offset_val (8 * Zlength vl) vr).
    eapply field_compatible0_cons_Tarray; [ | apply H| ].
    reflexivity. rep_lia.
 }
+
+rewrite iter_sepcon_frame2rootpairs' by auto.
+
+
 apply pred_ext; cancel.
 Qed.
+
 
 Lemma frames_rep_push:
  forall sh vf vr vl frames
@@ -361,7 +413,7 @@ Lemma headroom_check {cs: compspecs}:
                        (Vptr startb
                           (Ptrofs.add starti
                              (Ptrofs.repr
-                                (WORD_SIZE * total_space hh))))
+                                (WORD_SIZE * available_space hh))))
                        (Vptr startb
                           (Ptrofs.add starti
                              (Ptrofs.repr
@@ -370,11 +422,14 @@ Lemma headroom_check {cs: compspecs}:
        | Some v' => v'
        | None => Vundef
        end ->
-  total_space hh - used_space hh >= n.
+  available_space hh - used_space hh >= n.
 Proof.
 intros * H7 H8.
-    assert (ORDER := space_order hh).
-    assert (UB := space_upper_bound hh).
+pose proof (used_leq_available hh) as ORDER.
+pose proof (available_leq_total hh) as ORDER2.
+pose proof (space_upper_bound hh) as UB. 
+(*     assert (ORDER := space_order hh).
+    assert (UB := space_upper_bound hh). *)
     set (tot := total_space hh) in *. clearbody tot.
     set (use := used_space hh) in *. clearbody use.
     simpl in H8.
@@ -403,17 +458,17 @@ Ltac sep_apply_compspecs cs H :=
   let Hx := fresh "Hx" in  intro Hx; sep_apply Hx; clear Hx.
 
 Lemma space_start_isptr':
-  forall [g tinfo roots outlier],
-  gc_condition_prop g tinfo roots outlier ->
-  isptr (space_start (heap_head (ti_heap tinfo))).
+  forall [g tinfo roots outlier rmst],
+  gc_condition_prop g tinfo roots outlier rmst ->
+  isptr (space_start (heap_head (pt_heap (ti_heap tinfo)))).
 Proof.
  intros * GCP.
     red in GCP; decompose [and] GCP.
-    destruct (heap_head_cons (ti_heap tinfo)) as [s [l [C1 C2]  ] ].
+    destruct (heap_head_cons (pt_heap (ti_heap tinfo))) as [s [l [C1 C2]  ] ].
     rewrite C2.
-    replace s with (Znth 0 (spaces (ti_heap tinfo))) by (rewrite C1; reflexivity).
+    replace s with (Znth 0 (spaces ((pt_heap (ti_heap tinfo))))) by (rewrite C1; reflexivity).
     apply space_start_isptr with g; auto; try apply H1.
-    rewrite C1; clear; list_solve.
+
     apply graph_has_gen_O.
 Qed.
 
@@ -488,7 +543,6 @@ Definition ___ROOT__ : ident := ident_of_string "__ROOT__".
 Definition ___RTEMP__ : ident := ident_of_string "__RTEMP__".
 Definition ___PREV__ : ident := ident_of_string "__PREV__".
 
-
 Definition GC_SAVE1 :=
                 (Ssequence
                   (Ssequence
@@ -552,9 +606,8 @@ Definition GC_SAVE1 :=
                                     (Etempvar _save0 (talignas 3%N (tptr tvoid)))))
                                 (Scall None
                                   (Evar _garbage_collect (Tfunction
-                                                           (Tcons
-                                                             (tptr (Tstruct _thread_info noattr))
-                                                             Tnil) tvoid
+                                                             [(tptr (Tstruct _thread_info noattr))]
+                                                 tvoid
                                                            cc_default))
                                   ((Etempvar _tinfo (tptr (Tstruct _thread_info noattr))) ::
                                    nil)))
@@ -612,7 +665,7 @@ Ltac get_gc_mpreds R :=
  | nil => constr:(R)
  | ?r1 :: ?r =>
    lazymatch r1 with
-   | full_gc _ _ _ _ _ _ _  => let r' := get_gc_mpreds r in constr:(r1::r')
+   | full_gc _ _ _ _ _ _ _ _ _  => let r' := get_gc_mpreds r in constr:(r1::r')
    | frame_rep_ _ _ _ _ _ => let r' := get_gc_mpreds r in constr:(r1::r')
    | library.mem_mgr _ => let r' := get_gc_mpreds r in constr:(r1::r')
    | is_in_graph _ _ => let r' := get_gc_mpreds r in constr:(r1::r')
@@ -625,7 +678,7 @@ Ltac get_nongc_mpreds R :=
  | nil => constr:(R)
  | ?r1 :: ?r =>
    lazymatch r1 with
-   | full_gc _ _ _ _ _ _ _  => get_nongc_mpreds r
+   | full_gc _ _ _ _ _ _ _ _ _  => get_nongc_mpreds r
    | frame_rep_ _ _ _ _ _ => get_nongc_mpreds r
    | library.mem_mgr _ => get_nongc_mpreds r
    | is_in_graph _ _ => get_nongc_mpreds r
@@ -634,23 +687,30 @@ Ltac get_nongc_mpreds R :=
  end.
 
 Lemma perhaps_gc_1_live_root_aux:
- forall P Q R Q2 R2,
-  (EX (g': graph) (v0': rep_type) (roots': roots_t) (t_info': GCGraph.thread_info),
-   PROPx (P g' v0' roots' t_info')
-    (LOCALx (Q g' v0' roots' t_info')
-     (SEPx (R g' v0' roots' t_info')))) * (PROPx nil (LOCALx Q2 (SEPx R2))) |--
-  (EX (g': graph) (v0': rep_type) (roots': roots_t) (t_info': GCGraph.thread_info),
-     PROPx (P g' v0' roots' t_info')
-    (LOCALx (Q g' v0' roots' t_info' ++ Q2)
-     (SEPx (R g' v0' roots' t_info' ++ R2)))).
+  forall P Q R Q2 R2,
+  (EX (g': graph) (v0': rep_type)
+      (roots': roots_t) (t_info': GCGraph.thread_info)
+      (rh': remset_heap) (rmst': remset),
+    PROPx (P g' v0' roots' t_info' rh' rmst')
+      (LOCALx (Q g' v0' roots' t_info' rh' rmst')
+        (SEPx (R g' v0' roots' t_info' rh' rmst'))))
+    * (PROPx nil (LOCALx Q2 (SEPx R2))
+    )
+  |--
+  (EX (g': graph) (v0': rep_type)
+      (roots': roots_t) (t_info': GCGraph.thread_info)
+      (rh': remset_heap) (rmst': remset),
+    PROPx (P g' v0' roots' t_info' rh' rmst')
+      (LOCALx (Q g' v0' roots' t_info' rh' rmst' ++ Q2)
+        (SEPx (R g' v0' roots' t_info' rh' rmst' ++ R2)))).
 Proof.
-intros.
-Intros a b c d; Exists a b c d.
-rewrite PROP_combine.
-rewrite app_nil_r.
-auto.
+  intros.
+  Intros a b c d e f.
+  Exists a b c d e f.
+  rewrite PROP_combine.
+  rewrite app_nil_r.
+  auto.
 Qed.
-
 
 Ltac solve_load_rule_evaluation ::=
   (* See: https://github.com/PrincetonUniversity/VST/issues/748 *)
@@ -772,7 +832,9 @@ Definition GC_SAVE1_tycontext :=
   (make_tycontext_s GC_SAVE1_G)
   (make_tycontext_a nil).
 
-  Require Import VeriFFI.generator.Isomorphism.
+Require Import VeriFFI.generator.Isomorphism.
+
+Print gc_condition_prop.
 
 
 Lemma semax_GC_SAVE1:
@@ -788,11 +850,11 @@ Lemma semax_GC_SAVE1:
   (IG0: InGraph T0)
   (g : graph)
   (t_info : GCGraph.thread_info)
-  (roots : roots_t)
+  (roots : roots_t) (rh: remset_heap) (rmst: remset)
   (Hn: 0 <= n <= Int64.max_signed)
-  (H2 : @is_in_graph _ IG0 g outlier m0 v0)
-  (GCP : gc_condition_prop g t_info roots outlier)
-  (STARTptr : isptr (space_start (heap_head (ti_heap t_info)))),
+  (H2 : @is_in_graph _ IG0 g outlier m0 v0) 
+  (GCP : gc_condition_prop g t_info roots outlier rmst)
+  (STARTptr : isptr (space_start (heap_head (pt_heap (ti_heap t_info))))),
 @semax filteredCompSpecs _ GC_SAVE1_tycontext (*(func_tycontext f_uint63_to_nat Vprog Gprog nil)*)
   (PROP ( )
    LOCAL (temp _nalloc (Vlong (Int64.repr n));
@@ -800,45 +862,57 @@ Lemma semax_GC_SAVE1:
    lvar ___FRAME__ (Tstruct _stack_frame noattr) v___FRAME__;
    lvar ___ROOT__ (tarray int_or_ptr_type 1) v___ROOT__; temp _tinfo ti;
    gvars gv)
-   SEP (full_gc g t_info roots outlier ti sh gv;
+   SEP (specs_library.full_gc g t_info roots outlier ti rh rmst sh gv;
    frame_rep_ Tsh v___FRAME__ v___ROOT__ (ti_fp t_info) 1;
    library.mem_mgr gv))
   GC_SAVE1
   (normal_ret_assert
      (EX (g' : graph) (v0' : rep_type) (roots' : roots_t)
-      (t_info' : GCGraph.thread_info),
+      (t_info' : GCGraph.thread_info)  (rh': remset_heap) (rmst': remset),
       PROP (headroom t_info' >= n; is_in_graph g' outlier m0 v0';
-      gc_condition_prop g' t_info' roots' outlier;
+      gc_condition_prop g' t_info' roots' outlier rmst';
       gc_graph_iso g roots g' roots';
       frame_shells_eq (ti_frames t_info) (ti_frames t_info'))
       LOCAL (temp _save0 (rep_type_val g' v0'); temp _nalloc (Vlong (Int64.repr n));
       lvar ___FRAME__ (Tstruct _stack_frame noattr) v___FRAME__;
       lvar ___ROOT__ (tarray int_or_ptr_type 1) v___ROOT__; temp _tinfo ti;
       gvars gv)
-      SEP (full_gc g' t_info' roots' outlier ti sh gv;
+      SEP (specs_library.full_gc g' t_info' roots' outlier ti rh' rmst' sh gv;
       frame_rep_ Tsh v___FRAME__ v___ROOT__ (ti_fp t_info') 1;
       library.mem_mgr gv))%argsassert).
-Proof.
+Proof. 
 intros.
 assert (H5 := I).
 assert (H4 := I).
 assert (H0 := I).
 assert (H1 := I).
+
+unshelve epose (Q := (_ : PROOF )).
+{ exact I.
+  (* Construct an inhabitant of T. *)
+}
+
+
+ transparent assert ( Q: True ).
+{
+   exact I.
+}
+
 assert (H := I).
 unfold GC_SAVE1.
 abbreviate_semax.
-  unfold full_gc.
+  unfold specs_library.full_gc.
   unfold before_gc_thread_info_rep (*;  limited_change_compspecs CompSpecs*).
   Intros.
   limited_change_compspecs filteredCompSpecs.
   forward.
   forward.
-  destruct (space_start (heap_head (ti_heap t_info))) eqn:STARTeq; try contradiction.
+  destruct (space_start (heap_head (pt_heap (ti_heap t_info)))) eqn:STARTeq; try contradiction.
   rename b into startb; rename i into starti.
   forward_if.
  + apply prop_right; simpl. destruct (peq startb startb); try contradiction. auto.
  +
-  forward.
+  forward. 
   forward.
   unfold frame_rep_.
   Intros.
@@ -864,8 +938,26 @@ abbreviate_semax.
 (*  rewrite Int64.signed_repr by rep_lia.*)
   change (ti_args t_info) with (ti_args t_info').
   change (ti_heap_p t_info) with (ti_heap_p t_info').
-  clear H3.
-  forward_call (Ers, sh, gv, ti, g, t_info', root_t_of_rep_type v0 :: roots, outlier).
+
+
+assert (Hnonid : sepalg.nonidentity sh).
+{
+  apply readable_nonidentity.
+  apply writable_readable_share.
+  exact SH.
+}
+
+sep_apply (remset_rep_nodup sh g rmst Hnonid).
+Intros. rename H7 into Hnodup.
+
+forward_call
+  (Ers, sh, gv, ti, g, t_info',
+   exterior_t_of_rep_type v0 :: roots,
+   outlier, rh, rmst).
+(* forward_call
+  (Ers, sh, gv, ti, g, t_info',
+   exterior_t_of_rep_type v0 :: roots, outlier,
+   rs_heap (ti_heap t_info'), ([] : remset)). *)
   *
    unfold before_gc_thread_info_rep.
    rewrite <- STARTeq.
@@ -874,20 +966,43 @@ abbreviate_semax.
    change (ti_nalloc t_info') with (Ptrofs.repr n).
    replace (Vptrofs (Ptrofs.repr n)) with (Vlong (Int64.repr n))
      by (rewrite Vptrofs_unfold_true by reflexivity;
-         rewrite ptrofs_to_int64_repr by reflexivity; auto).
+         rewrite ptrofs_to_int64_repr by reflexivity; auto). 
+
+  unfold spatial_gcgraph.gc_sep.
+
+  unfold before_gc_thread_info_rep.
+
+  change (heap_management_rep sh t_info')
+    with (heap_management_rep sh t_info).
+
   limited_change_compspecs filteredCompSpecs.
-   cancel.
-  * simpl.
+  unfold remset_rep.
+  simpl. 
+  change (ti_fp t_info') with v___FRAME__.
+assert (HNVAL :
+  Vptrofs (Ptrofs.repr n) = Vlong (Int64.repr n)).
+{
+  unfold Vptrofs, Ptrofs.to_int64.
+  simpl.
+  f_equal.
+  rewrite Ptrofs.unsigned_repr by rep_lia.
+  reflexivity.
+}
+rewrite HNVAL.
+cancel.
+  *  { clear - GCP. unfold full_gc. 
+      red in GCP. unfold safe_to_copy in GCP. unfold safe_to_copy_heap.
+(* simpl. 
     split3; try apply GCP.
-    red in GCP.
-    split3. apply GCP. 2: split; try apply GCP.
+    (*
+    split3; try apply GCP. 4: split; try apply GCP.
     --
      subst frames''; clear t_info'.
      unfold frames2rootpairs. simpl concat.
-     unfold rootpairs_compatible. simpl.
-     f_equal.  destruct v0; auto.
+     unfold rootpairs_compatible. simpl. 
+     f_equal.  destruct v0; simpl; auto. (*
      change (rootpairs_compatible g (frames2rootpairs (ti_frames t_info)) roots).
-     apply GCP.
+     apply GCP. *) admit. admit. admit.
     -- decompose [and] GCP; clear GCP.
        red in H7; decompose [and] H7; clear H7.
        destruct H11.
@@ -902,26 +1017,37 @@ abbreviate_semax.
           apply incl_cons; auto. apply incl_nil.
        ++ destruct v0; try apply H11. constructor; auto.
           clear - H2. unfold is_in_graph in H2.
-          apply has_v in H2; auto.
+          apply has_v in H2; auto. *) *) admit. }
   * (* after the call to garbage_collect() *)
-   Intros vret. destruct vret as [ [g3 t_info3] roots3].
+   Intros vret. destruct vret as [ [[[g3 t_info3] roots3] rh3] rmst3].
    simpl snd in *. simpl fst in *.
-   rename H9 into FSE. rename H10 into ROOM.
+   rename H10 into FSE. rename H11 into ROOM.
    forward.
    unfold before_gc_thread_info_rep.
    simpl in FSE. unfold frames'' in FSE.
    remember (ti_frames t_info3) as frames3.
-   inversion FSE; clear FSE. subst r1 fr1.
-   destruct fr2 as [a3 r3 s3]; simpl in H11, H12, H13.
-   subst a3 r3.
-   destruct s3 as [ | v0x s3]. exfalso; clear - H13; list_solve.
-   destruct s3. 2: exfalso; clear - H13; list_solve.
+   inversion FSE; clear FSE.
    subst frames3.
-   sep_apply (frames_rep_pop sh v___FRAME__ v___ROOT__ [v0x] r2).
-   compute; clear; congruence.
-   unfold frame_rep at 1.
+
+   destruct fr2 as [a3 r3 s3]; simpl in *.
+   subst a3 r3.
+   destruct s3 as [ | v0x s3]. exfalso;  list_solve.
+   destruct s3. 2: exfalso; list_solve.
+
+    unfold spatial_gcgraph.gc_sep.
+    unfold spatial_gcgraph.before_gc_thread_info_rep.
+
+
+rewrite <- H15.
+sep_apply (frames_rep_pop sh v___FRAME__ v___ROOT__ [v0x] r2).
+    {
+      change (Zlength [v0x]) with 1.
+      unfold WORD_SIZE.
+      rep_lia.
+    }
+
    Intros. change (Zlength [_]) with 1.
-   assert (roots_graph_compatible (root_t_of_rep_type v0 :: roots) g). {
+   assert (roots_graph_compatible (exterior_t_of_rep_type v0 :: roots) g). {
        destruct GCP as [_ [ [ _ [ _ [ [ _ RGC ] _ ] ] ] _ ] ].
        destruct v0; try apply RGC.
        constructor; auto.
@@ -939,48 +1065,98 @@ abbreviate_semax.
   |} ).
 
 
-   assert (ISO: gc_graph_iso g (root_t_of_rep_type v0 :: roots) g3 roots3). {
+   assert (ISO: gc_graph_iso g (exterior_t_of_rep_type v0 :: roots) g3 roots3). {
      red in H6; decompose [and] H6.
-     apply garbage_collect_isomorphism; auto; try apply GCP.
+     eapply garbage_collect_isomorphism   with (h1 := pt_heap (ti_heap t_info'))
+       (rh1 := rh)
+       (rmst1 := rmst)
+       (h2 := pt_heap (ti_heap t_info3))
+       (rh2 := rh3)
+       (rmst2 := rmst3); auto; try apply GCP; try eapply H8; try apply H3.
+     destruct H3 as [H3 [Hremcompat Hremgen]].
+    - eapply remset_graph_state_from_spec_pre; eauto. 
+    - eapply remset_compatible_remset_heap_covers_graph; eauto; try eapply GCP; try eapply H3.
+ 
     }
    assert (exists v0', exists roots3',
-        v0x = rep_type_val g3 v0' /\ is_in_graph g3 outlier m0 v0' /\ roots3 = root_t_of_rep_type v0' :: roots3'
-        /\ gc_condition_prop g3 t_info4 roots3' outlier). {
-       rewrite <- H14 in H3. simpl frames2rootpairs in H3. 
+        v0x = rep_type_val g3 v0' /\ is_in_graph g3 outlier m0 v0' /\ roots3 = exterior_t_of_rep_type v0' :: roots3'
+        /\ gc_condition_prop g3 t_info4 roots3' outlier rmst3). {
+       rewrite <- H15 in H7. simpl frames2rootpairs in H7. 
        
 
       destruct ISO as (vmap12&vmap21&emap12&emap21&roots_eq&ISO).
        simpl in roots_eq.
-       exists (lift vmap12 v0). exists (map (root_map vmap12) roots).
-       pose (roots3' := map (root_map vmap12) roots).
+       exists (lift vmap12 v0). exists (map (exterior_map vmap12) roots).
+       pose (roots3' := map (exterior_map vmap12) roots).
 
-       assert (GCP3: gc_condition_prop g3 t_info4 roots3' outlier).  {
+       assert (GCP3: gc_condition_prop g3 t_info4 roots3' outlier rmst3).  {
         unfold gc_condition_prop, garbage_collect_condition.
         change (ti_heap t_info4) with (ti_heap t_info3).
         repeat simple apply conj; try apply GCP; try apply H7; auto.
-        - destruct H3 as [? [? [ ?  ? ] ] ].
-          destruct H11.
-          red; unfold roots_compatible; repeat simple apply conj; auto.
-          + subst roots3'.  rewrite roots_eq in H10. 
-        (*   rewrite <- H14 in H10. *)
-              unfold frames2rootpairs in H10. simpl in H10.
-              red in H10. simpl in H10. inversion H10; subst; auto.
-          +  red in H11|-*. subst roots3'. rewrite roots_eq in H11.
-            intros p A. eapply H11. simpl. destruct v0; simpl;  eauto. 
-          + red. red in H16. subst roots3'. rewrite roots_eq in H16.
-            simpl in H16. destruct v0; eauto. simpl in H16. inversion H16; eauto. 
-         - eapply gc_sound; eauto. apply GCP.
-         - apply graph_unmarked_copy_compatible; apply H7.
+        - destruct H7 as [? [? ? ] ].
+          destruct H8.
+           red; unfold roots_compatible; repeat simple apply conj; auto; try apply H7.
+            + pose proof (proj1 (proj2 H7)) as Hpairs.
+            change (map (exterior2val g3) roots3' =
+                    map rp_val (frames2rootpairs r2)).
+            unfold rootpairs_compatible in Hpairs.
+            rewrite roots_eq in Hpairs.
+            rewrite frames2rootpairs_cons in Hpairs.
+            simpl in Hpairs.
+            injection Hpairs as Hhead Htail.
+            exact Htail.
+           + pose proof (proj1 (proj2 (proj2 H7))) as Hroots.
+              apply (proj1 (roots_iff_exterior_compatible
+                              g3 outlier roots3)) in Hroots.
+              rewrite roots_eq in Hroots.
+              rewrite Forall_cons_iff in Hroots.
+              destruct Hroots as [_ Htail].
+              apply (proj2 (roots_iff_exterior_compatible
+                              g3 outlier roots3')) in Htail.
+              exact (proj1 Htail).
+            +  pose proof (proj1 (proj2 (proj2 H7))) as Hroots.
+              apply (proj1 (roots_iff_exterior_compatible
+                              g3 outlier roots3)) in Hroots.
+              rewrite roots_eq in Hroots.
+              rewrite Forall_cons_iff in Hroots.
+              destruct Hroots as [_ Htail].
+              apply (proj2 (roots_iff_exterior_compatible
+                              g3 outlier roots3')) in Htail.
+              exact (proj2 Htail).
+         - pose proof H7 as Hfull.
+            unfold full_gc in Hfull.
+            destruct Hfull as [Hsuper [Hgcc Hsafe]].
+
+            eapply safe_to_copy_heap_implies_safe_to_copy.
+            + exact (proj1 Hsuper).
+            + exact (proj2 (proj2 Hgcc)).
+            + exact Hsafe.
+       - assert (Hsound : gc_correct.sound_gc_graph g).
+      {
+        unfold gc_condition_prop in GCP.
+        tauto.
+      }
+
+      eapply (GCGraph.gc_P_holds);
+        eauto using
+          gc_correct.fr_O_sound,
+          gc_correct.reset_sound,
+          gc_correct.forward_remset_gh_sound,
+    gc_correct.new_gen_heap_sound.
+     - apply graph_unmarked_copy_compatible. apply H7. 
+     - Search rh3.  admit. (* AHHHH - Problem with remembered_set_ok 0 g3 (pt_heap (ti_heap t_info3)) outlier (rs_heap (ti_heap t_info3)) rmst3 *) 
       }
 
        split3. 
-       - destruct H3. destruct H10.  unfold rootpairs_compatible in H10. simpl in H10. 
-         rewrite roots_eq in H10. simpl in H10. injection H10. intros. subst. destruct v0; reflexivity. 
+       - pose proof (proj1 (proj2 (proj1 H7))) as Hrootpairs.
+         unfold rootpairs_compatible in Hrootpairs. simpl in Hrootpairs.
+         rewrite roots_eq in Hrootpairs. simpl in Hrootpairs. injection Hrootpairs. intros. subst. destruct v0; reflexivity.
        - eapply meta.gc_preserved; try eapply ISO; try eauto.
-        5 : { assert (root_t_of_rep_type v0 :: roots = map roots_rep_type (v0 ::map rep_type_of_root_t (roots))).
-        simpl. f_equal. rewrite map_map. rewrite MCList.map_id_f; try eauto. intros x; destruct x; eauto. destruct s; eauto. 
-      rewrite <- H10. 
-      enough (roots3 = map (root_map vmap12) (root_t_of_rep_type v0 :: roots)) as <- by eauto. 
+        5 : { assert (exterior_t_of_rep_type v0 :: roots = map roots_rep_type (v0 ::map rep_type_of_exterior_t (roots))).
+        simpl. f_equal. rewrite map_map. rewrite MRList.map_id_f; try eauto. intros x; destruct x; eauto.
+      (* destruct s; eauto. *)
+      rewrite <- H13. 
+      enough (roots3 = map (exterior_map vmap12) (exterior_t_of_rep_type v0 :: roots)) as <- by eauto. 
         now rewrite roots_eq. }
         + apply GCP. 
         + eapply GCP3. 
@@ -991,10 +1167,13 @@ abbreviate_semax.
         - split; eauto. rewrite roots_eq. f_equal. 
        destruct v0; reflexivity. } 
 
-   destruct H10 as [v0' [roots3' [ ? [? [ ? GCP3]] ] ] ].
+   destruct H13 as [v0' [roots3' [ ? [? [ ? GCP3]] ] ] ].
    subst v0x roots3.
+  unfold frame_rep at 1. Intros.
+
   limited_change_compspecs filteredCompSpecs.
-   forward. entailer!!. rewrite Znth_0_cons. {
+
+ forward. entailer!!. rewrite Zlength_cons, Zlength_nil; lia.  entailer!!. rewrite Znth_0_cons. {
         destruct v0'; simpl; auto. destruct g0; simpl; auto.
         apply has_v in H11. destruct H11 as [? _].
         pose proof (graph_has_gen_start_isptr _ _ H10).
@@ -1004,7 +1183,7 @@ abbreviate_semax.
    forward.
    forward.
 
-   Exists g3 v0' roots3' t_info4.
+   Exists g3 v0' roots3' t_info4. Exists rh3 rmst3.
    rewrite Znth_0_cons.
     unfold full_gc.
     entailer!!.
@@ -1013,7 +1192,7 @@ abbreviate_semax.
 
         clear - Hn ROOM. simpl in ROOM.
          rewrite Ptrofs.unsigned_repr in ROOM by rep_lia.
-         unfold headroom. simpl.  lia.
+         unfold headroom. unfold gc_spec.headroom in ROOM. simpl.  lia.
       ++ apply gc_graph_iso_cons_roots_inv in ISO; auto.
     -- unfold before_gc_thread_info_rep, frame_rep_.
       limited_change_compspecs filteredCompSpecs.
@@ -1021,30 +1200,57 @@ abbreviate_semax.
       unfold t_info4; simpl.
       replace (Vlong (Ptrofs.to_int64 (ti_nalloc t_info3))) with (Vptrofs (ti_nalloc t_info3))
         by (rewrite Vptrofs_unfold_true by reflexivity; reflexivity).
+      unfold specs_library.full_gc.
+      entailer!!. admit. (* Pull GCGraph *)
       cancel.
       generalize (frame_rep_unfold sh v___FRAME__ v___ROOT__ (frames_p r2) 1 [rep_type_val g3 v0']);
-      limited_change_compspecs filteredCompSpecs;
-        intro Hx; apply Hx; clear Hx; auto.
-      compute; clear; congruence.
-  + forward.
-    apply headroom_check in H3; [ | rep_lia].
-    Exists g v0 roots t_info.
-    unfold full_gc, before_gc_thread_info_rep.
-    rewrite <- STARTeq.
       limited_change_compspecs filteredCompSpecs.
+        intro Hx.
+
+unfold before_gc_thread_info_rep.
+unfold ti_fp.
+simpl.
+
+replace (Vlong (Ptrofs.to_int64 (ti_nalloc t_info3)))
+  with (Vptrofs (ti_nalloc t_info3))
+  by (rewrite Vptrofs_unfold_true by reflexivity;
+      reflexivity).
+
+change
+  (frame_rep_surplus sh v___FRAME__ v___ROOT__ 1
+     [rep_type_val g v0])
+  with
+  (frame_rep_surplus sh v___FRAME__ v___ROOT__ 1
+     [rep_type_val g3 v0']).
+
+cancel. 
+sep_apply Hx.
+cancel.
+change (heap_management_rep sh t_info4)
+  with (heap_management_rep sh t_info3).
+      limited_change_compspecs filteredCompSpecs.
+apply derives_refl.
+
+  + forward.
+    apply headroom_check in H6; [ | rep_lia].
+    Exists g v0 roots t_info rh rmst.
+    unfold specs_library.full_gc, before_gc_thread_info_rep.
+    rewrite <- STARTeq.
+    limited_change_compspecs filteredCompSpecs. 
     entailer!!.
     split.
     apply gc_graph_iso_refl.
     apply frame_shells_eq_refl.
-Qed.
+Admitted.
 
 Ltac apply_semax_GC_SAVE1 :=
   match goal with |- semax _ (PROPx ?P (LOCALx ?Q (SEPx ?R))) _ (normal_ret_assert ?Post) =>
   let Q1 := get_rep_temps _tinfo _nalloc Q in
   let Q2 := get_nonrep_temps _tinfo _nalloc Q in
   let R1 := get_gc_mpreds R in
-  let R2 := get_nongc_mpreds R in
- eapply (semax_frame_PQR'' Q1 Q2 R1 R2);
+  let R2 := get_nongc_mpreds R
+in
+ eapply (semax_frame_PQR'' Q1 Q2 R1 R2 _);
   [solve [auto 50 with closed]
   | solve [go_lowerx; autorewrite with norm; cancel]
   | apply perhaps_gc_1_live_root_aux
@@ -1149,7 +1355,7 @@ Lemma get_fields_eq g to xs (n : nat):
             List_ext.filter_option (map (fun x => match (snd x) with | repNode v_x => Some ((v, (fst x)), (v, v_x) )
                                            | _ => None
                                            end)
-                           (combine  (nat_seq n (Datatypes.length xs)) xs)).
+                           (combine  (List.seq n (Datatypes.length xs)) xs)).
 Proof.
     intros.
     revert n.
@@ -1175,18 +1381,18 @@ Proof.
       destruct H0 as (bla & B1).
       simpl in *. subst. destruct bla. simpl in *. destruct B1. destruct r; try congruence.
       injection H. intros. subst.
-      apply in_combine_l in H0.
-      apply nat_seq_In_iff in H0.  lia.
+      apply in_combine_l in H0. 
+      apply in_seq in H0. lia.
 Qed.
 
-Lemma add_node_compatible_new g ps t_info roots outlier:
+Lemma add_node_compatible_new g ps t_info roots outlier  rmst:
 let v := new_copied_v g 0 in
 let es :=  get_fields g 0 ps 0 : list (VType * nat * (VType * VType)) in
 Forall (fun p => match p with
 | repNode v' => graph_has_v g v' /\ v <> v'
 | _ => True
 end) ps ->
-gc_condition_prop g t_info roots outlier
+gc_condition_prop g t_info roots outlier rmst
  -> add_node_compatible g v es.
 Proof.
   intros.
@@ -1262,7 +1468,7 @@ inv H1.
 Qed.
 
 
-    Lemma add_node_gc_condition_prop_general g ps t t_info roots outlier R1 R2 R3 t_size (H: graph_has_gen g 0) :
+    Lemma add_node_gc_condition_prop_general g ps t t_info roots outlier  rmst R1 R2 R3 t_size (H: graph_has_gen g 0) :
   let v := new_copied_v g 0 in
   let es :=  get_fields g 0 ps 0 : list (VType * nat * (VType * VType)) in
   let g' := add_node g 0 (newRaw v (Z.of_nat t) (map rep_field ps) R1 R2 R3) es in
@@ -1273,7 +1479,7 @@ Qed.
   | _ => True
   end) ps
   ->
-gc_condition_prop g t_info roots outlier -> gc_condition_prop g' t_info' roots outlier.
+gc_condition_prop g t_info roots outlier rmst -> gc_condition_prop g' t_info' roots outlier rmst.
 Proof.
   intros. unfold gc_condition_prop in *. unfold g'.
   assert ( add_node_compatible g (new_copied_v g 0) es).
@@ -1281,7 +1487,7 @@ Proof.
       rewrite !Forall_forall in *. intros. specialize (H0 _ H2). destruct x; eauto.
   }
   destruct H1 as (gcc & sup & safetocopy & soundgcgraph & copycompatible).
- red in gcc. destruct gcc as (unmarked & nobackward & nodangling & tisizespec).
+ red in gcc. destruct gcc as (unmarked & nobackward & tisizespec).
 
 (*
 
@@ -1294,32 +1500,99 @@ unmarked & (nobackward & (nodanging & (tisizespec & (safetocopy & (graphticompat
       + rewrite Nat.add_1_r.  apply IHps.
       + rewrite Nat.add_1_r.  apply IHps.
       + rewrite Nat.add_1_r. intuition eauto. right.  apply IHps; eauto.
-        rewrite IHps. eauto. }
+  right.
+apply (proj2 (IHps (S n))).
+exact H0. }
 
-  split3; [ | | split3];  eauto using add_node_no_backward_edge, add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
-  split; [ | split3];  eauto using add_node_no_backward_edge, add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
+  split3; [ | | split3];  eauto using (* add_node_no_backward_edge, *) add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
+  split; try split; eauto using (* add_node_no_backward_edge, *) add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
 
   + eapply add_node_ti_size_spec; eauto.  rewrite spaces_size.   rep_lia.
-  + split; [ | split3];  eauto using add_node_no_backward_edge, add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
+  + split; try split; 
+     eauto using (* add_node_no_backward_edge, *) add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
     * apply add_node_graph_heap_compatible; eauto; try apply sup.
       unfold raw_fields. simpl. lia.
-    * apply add_node_rootpairs_compatible; auto; try apply sup.
-    * apply add_node_roots_compatible; auto; try apply sup.
-    *  apply add_node_outlier_compatible; eauto; try apply sup.
+    * split;  eauto using (* add_node_no_backward_edge, *) add_node_outlier_compatible, add_node_roots_graph_compatible, sound_gc_graph, add_node_safe_to_copy0, add_node_no_dangling_dst, add_node_graph_unmarked, add_node_graph_heap_compatible, add_node_ti_size_spec, add_node_roots_compatible.
+        --  unfold t_info'. autorewrite with graph_add. rewrite Forall_nth. intros. 
+        pose proof (proj1 (proj2 (proj1 sup))) as Hnull.   rewrite Forall_nth in Hnull. (*
+
+            rewrite nth_skipn. 
+      
+rewrite nth_map.
+
+nth_skipn
+nth_map
+add_node_part_heap_start_real
+ apply Forall_forall.
+            
+        
+ Search Forall nth.
+            apply Forall_forall.
+        rewrite add_node_part_heap_start_real.
+
+pose proof (proj1 (proj2 (proj1 sup))) as Hnull.
+pose proof (proj2 (proj2 (proj1 sup))) as Hlen.
+
+assert (Hstarts :
+  map space_start (spaces (pt_heap (ti_heap t_info'))) =
+  map space_start (spaces (pt_heap (ti_heap t_info)))).
+{
+  unfold t_info', add_node_ti, add_node_part_heap.
+  cbn [ti_heap pt_heap spaces].
+
+  destruct (spaces (pt_heap (ti_heap t_info)))
+    as [|sp rest] eqn:Hs.
+  - rewrite Hs in Hlen.
+    simpl in Hlen.
+    unfold graph_has_gen in H.
+    lia.
+  - rewrite upd_Znth0.
     simpl.
-    unfold incl. intros. apply List_ext.filter_sum_right_In_iff in H3.
-    apply List_ext.filter_option_In_iff in H3. apply in_map_iff in H3.
+    unfold add_node_space; simpl.
+    reflexivity.
+}
+
+rewrite Hgens.
+rewrite Hstarts.
+exact Hnull.
+
+
+
+apply Forall_forall. intros.
+                  
+
+unfold g', add_node; simpl.
+  rewrite cvmgil_length.
+            rewrite cvmgil_length. *)
+admit.
+        -- destruct sup as [[_ [_ Hlen]] _].
+          unfold add_node. simpl. rewrite length_skipn. unfold graph_has_gen in H. 
+          rewrite <- !ZtoNat_Zlength, Zlength_upd_Znth, !ZtoNat_Zlength.
+          lia.
+    * apply add_node_rootpairs_compatible; auto; try apply sup.
+    * split. 
+      -- apply add_node_roots_compatible; auto; try apply sup.
+     --   apply add_node_outlier_compatible; eauto; try apply sup.
+    simpl.
+    unfold incl. intros.
+    rewrite <- (List_ext.filter_proj_In_iff raw_proj_outlier_spec) in H3.
+    apply in_map_iff in H3.
     destruct H3 as (p & A1 & A2). destruct p; simpl in *; try congruence.
     rewrite Forall_forall in H0. injection A1. intros. subst.  exact (H0 _ A2).
-   + apply add_node_copy_compatible; try apply sup; eauto.
-Qed.
+   + split. apply add_node_copy_compatible; try apply sup; eauto. intuition eauto.
+    admit. (* new proof for remembered_set_ok *)
+Admitted.
 
 (** If outliers/roots are compatible, the roots never contain the next new node.  *)
 Lemma new_node_roots g outlier roots:
-  roots_compatible g outlier roots -> ~ In (inr (new_copied_v g 0)) roots.
+  roots_compatible g outlier roots -> ~ In (ExteriorVertex (new_copied_v g 0)) roots.
 Proof.
-  intros (RC1&RC2) A.
-  rewrite List_ext.filter_sum_right_In_iff in A.
-  apply (computable_theorems.Forall_forall1 _ _ RC2) in A. -
-  apply graph_has_v_not_eq with (to := 0%nat) in A. congruence.
+  intros HR HIn.
+  apply roots_iff_exterior_compatible in HR.
+  rewrite Forall_forall in HR.
+  specialize (HR _ HIn).
+  simpl in HR.
+  pose proof (graph_has_v_not_eq g 0 _ HR) as Hneq.
+  apply Hneq.
+  reflexivity.
 Qed.

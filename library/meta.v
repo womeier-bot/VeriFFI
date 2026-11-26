@@ -21,12 +21,12 @@ Notation " ( x ; p ) " := (existT _ x p).
 (* Set Universe Polymorphism. *)
 (* Set Polymorphic Inductive Cumulativity. *)
 
-Definition roots_rep_type (p : rep_type) : root_t := 
-match p with 
-  | repZ z => inl (inl z) 
-  | repOut p => inl (inr p) 
-  | repNode v => (inr v) 
-end. 
+Definition roots_rep_type (p : rep_type) : exterior_t :=
+  match p with
+  | repZ z => ExteriorUnboxed z
+  | repOut p => ExteriorOutlier p
+  | repNode v => ExteriorVertex v
+  end.
 
 Definition lift vmap p := 
   match p with 
@@ -37,7 +37,7 @@ Definition lift vmap p :=
   Definition reachable_p (g : LGraph) roots p' :=  match p' with
   | repNode v' =>
       path_lemmas.reachable_through_set (graph_model.pg_lg g)
-        (List_ext.filter_sum_right (map roots_rep_type roots)) v'
+        (List_ext.filter_proj exterior_proj_vertex  (map roots_rep_type roots)) v'
   | _ => True
   end.
 
@@ -46,6 +46,7 @@ Definition lift vmap p :=
 (* GraphPredicate is only for internal use, just to make automatic generation easier *)
 Class GraphPredicate (A : Type) :=
   { graph_predicate : graph -> outlier_t -> A -> rep_type -> Prop }.
+
 Class InGraph (A : Type) : Type :=
   { in_graph_pred : GraphPredicate A
   ; has_v :
@@ -66,10 +67,10 @@ Class InGraph (A : Type) : Type :=
     -> graph_predicate g outliers n p 
     -> reachable_p g roots p -> 
     forall vmap12 vmap21 emap12 emap21, 
-    roots' = map (root_map vmap12) (map roots_rep_type roots) ->
+    roots' = map (exterior_map vmap12) (map roots_rep_type roots) ->
     graph_isomorphism.label_preserving_graph_isomorphism_explicit
-        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
-        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_sum_right roots')) vmap12 vmap21 emap12
+        (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex (map roots_rep_type roots)))
+        (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_proj exterior_proj_vertex  roots')) vmap12 vmap21 emap12
         emap21 ->
     graph_predicate g' outliers n (lift vmap12 p)
   }.
@@ -312,10 +313,10 @@ Check <%% vec %%>.
 *)
 
 (* GENERATION *)
-Require Import MetaCoq.Template.All.
-Require Import MetaCoq.Utils.MCString.
+Require Import MetaRocq.Template.All.
+From MetaRocq.Utils Require Import MRString.
 Record ctor_desc :=
-  { ctor_name : MCString.string
+  { ctor_name : MRString.string
   ; ctor_reified : reified ctor_ann
   ; ctor_reflected : reflect ctor_reified
   ; ctor_tag : nat

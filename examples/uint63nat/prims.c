@@ -83,7 +83,7 @@ value uint63_from_nat(struct thread_info *tinfo, value n) {
   value temp = n;
   uint64_t i = 0;
 
-  while (get_Coq_Init_Datatypes_nat_tag(temp) == S) {
+  while (get_Corelib_Init_Datatypes_nat_tag(temp) == S) {
     i++;
     temp = get_args(temp)[0];
   }
@@ -92,13 +92,13 @@ value uint63_from_nat(struct thread_info *tinfo, value n) {
 
 value uint63_to_nat_no_gc (struct thread_info *tinfo, value t) {
   uint64_t i = (uint64_t) (((uint64_t) t) >> 1);
-  value temp = make_Coq_Init_Datatypes_nat_O();
+  value temp = make_Corelib_Init_Datatypes_nat_O();
   while (i) {
    /* if (!(2 <= tinfo->limit - tinfo->alloc)) {
       tinfo->nalloc = 2;
       garbage_collect(tinfo);
     } */
-    temp = alloc_make_Coq_Init_Datatypes_nat_S(tinfo, temp);
+    temp = alloc_make_Corelib_Init_Datatypes_nat_S(tinfo, temp);
     i--;
   }
   return temp;
@@ -132,11 +132,11 @@ value uint63_to_nat_no_gc (struct thread_info *tinfo, value t) {
 
 value uint63_to_nat(struct thread_info *tinfo, value t) {
   uint64_t i = (uint64_t) (((uint64_t) t) >> 1);
-  value save0 = make_Coq_Init_Datatypes_nat_O(); /* must name this save0 for compatibility with GC_SAVE1 */
+  value save0 = make_Corelib_Init_Datatypes_nat_O(); /* must name this save0 for compatibility with GC_SAVE1 */
   BEGINFRAME(tinfo,1)
   while (i) {
     nalloc=2; GC_SAVE1  /* no semicolon! */
-    save0 = alloc_make_Coq_Init_Datatypes_nat_S(tinfo,save0);
+    save0 = alloc_make_Corelib_Init_Datatypes_nat_S(tinfo,save0);
     i--;
   }
   return save0;

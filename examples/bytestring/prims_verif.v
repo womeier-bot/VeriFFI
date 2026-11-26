@@ -39,7 +39,7 @@ Definition MAX_SPACE_SIZE := two_p 57.  (* At the moment, this is smaller than
     is 2^57 words.
 
     If we modify the runtime system to lower MAX_SPACE_SIZE to 2^57, then we can't
-    run CertiCoq to exploit memories larger than 2 exabytes.  This limitation seems
+    run CertiRocq to exploit memories larger than 2 exabytes.  This limitation seems
     tolerable.  *)
 
 Definition MAX_WORDS_IN_GRAPH := MAX_SPACE_SIZE * 2.  (* because each space is twice as big as previous,

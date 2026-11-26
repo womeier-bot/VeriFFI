@@ -11,7 +11,7 @@
   our [graph_predicate] function has the type [graph -> A -> rep_type -> Prop],
   for a given [A].
 
-  This file defines a MetaCoq program that generates a [GraphPredicate] instance
+  This file defines a MetaRocq program that generates a [GraphPredicate] instance
   for a given Coq type.
 
   Currently our generator works on:
@@ -55,20 +55,19 @@ Require Import ExtLib.Structures.Monads
                ExtLib.Data.Monads.OptionMonad
                ExtLib.Data.Monads.StateMonad.
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
 Require Import VeriFFI.generator.gen_utils.
 Require Import VeriFFI.library.base_representation.
 Require Import VeriFFI.library.meta.
 
-(* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
+(* Warning: MetaRocq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation
-       ListNotations
-       MetaCoqNotations.
+From MetaRocq.Utils Require Import monad_utils.
+Import MonadNotation.
 
 Notation "f >=> g" := (fun x => (f x) >>= g)
-                      (at level 51, right associativity) : monad_scope.
+                      (at level 61, right associativity) : monad_scope.
 Notation "f <$> x" := (x' <- x%monad ;; ret (f x'))
                       (at level 52, right associativity) : monad_scope.
 Open Scope bs.
@@ -313,7 +312,7 @@ Fixpoint make_lambdas
   | _ => fun x => x
   end.
 
-(* MetaCoq's [bcontext] expects the context from last to first,
+(* MetaRocq's [bcontext] expects the context from last to first,
    so we have to reverse it. *)
 Definition make_bcontext
            (args : list arg_variant)
@@ -771,11 +770,11 @@ Definition graph_predicate_gen {kind : Type} (Tau : kind) : TemplateMonad unit :
   monad_iter add_instances (rev missing).
 
 (* Playground: 
- MetaCoq Run (graph_predicate_gen unit).
- MetaCoq Run (graph_predicate_gen nat).
- MetaCoq Run (graph_predicate_gen option). 
- MetaCoq Run (graph_predicate_gen list). 
- MetaCoq Run (graph_predicate_gen prod). 
+ MetaRocq Run (graph_predicate_gen unit).
+ MetaRocq Run (graph_predicate_gen nat).
+ MetaRocq Run (graph_predicate_gen option). 
+ MetaRocq Run (graph_predicate_gen list). 
+ MetaRocq Run (graph_predicate_gen prod). 
 *)
 
 (*
@@ -785,18 +784,18 @@ Inductive vec (A : Type) : nat -> Type :=
 | vcons : forall n, A -> vec A n -> vec A (S n).
 
 Check <%% vec %%>.
-MetaCoq Run (graph_predicate_gen nat).
+MetaRocq Run (graph_predicate_gen nat).
 
 (* Check <% fun (A : Type) (P1 : nat) (x : vec A P1) => *)
 (*            match x with vnil => False end %>. *)
 
 
-MetaCoq Run (graph_predicate_gen vec).
+MetaRocq Run (graph_predicate_gen vec).
 
-MetaCoq Run (graph_predicate_gen unit).
+MetaRocq Run (graph_predicate_gen unit).
 Print GraphPredicate_unit.
 
-MetaCoq Run (graph_predicate_gen option).
+MetaRocq Run (graph_predicate_gen option).
 Print GraphPredicate_option.
 
 Inductive option_indexed : Type -> Type :=
@@ -804,24 +803,24 @@ Inductive option_indexed : Type -> Type :=
 (* This is supposed to fail because if the type argument is not a parameter,
    then knowing how to represent things of that type statically is tricky,
    and often impossible. *)
-Fail MetaCoq Run (graph_predicate_gen option_indexed).
+Fail MetaRocq Run (graph_predicate_gen option_indexed).
 
-MetaCoq Run (graph_predicate_gen bool).
+MetaRocq Run (graph_predicate_gen bool).
 Print GraphPredicate_bool.
 
-MetaCoq Run (graph_predicate_gen prod).
+MetaRocq Run (graph_predicate_gen prod).
 Print GraphPredicate_prod.
 
 
 Inductive mylist (A B : Type) : Type :=
 | mynil : mylist A B
 | mycons : A -> option A -> option B -> mylist A B.
-MetaCoq Run (graph_predicate_gen mylist).
+MetaRocq Run (graph_predicate_gen mylist).
 
-MetaCoq Run (graph_predicate_gen nat).
+MetaRocq Run (graph_predicate_gen nat).
 Print GraphPredicate_nat.
 
-MetaCoq Run (graph_predicate_gen list).
+MetaRocq Run (graph_predicate_gen list).
 Print GraphPredicate_list.
 
 
@@ -830,7 +829,7 @@ Inductive T1 :=
 | c1 : T2 -> T1
 with T2 :=
 | c2 : T1 -> T2.
-MetaCoq Run (graph_predicate_gen T1).
+MetaRocq Run (graph_predicate_gen T1).
 
 Inductive tree (A : Type) : Type :=
 | tleaf : tree A
@@ -838,25 +837,25 @@ Inductive tree (A : Type) : Type :=
 with forest (A : Type) : Type :=
 | fnil : forest A
 | fcons : tree A -> forest A -> forest A.
-MetaCoq Run (graph_predicate_gen tree)
+MetaRocq Run (graph_predicate_gen tree)
 
 
 (* Testing dependent types: *)
 Inductive natty : nat -> nat -> Type :=
 | mynatty : forall n m, natty n m.
-MetaCoq Run (graph_predicate_gen natty).
+MetaRocq Run (graph_predicate_gen natty).
 
 Inductive D1 : nat -> Type :=
 | cd1 : forall n : nat, D1 n.
-MetaCoq Run (graph_predicate_gen D1).
+MetaRocq Run (graph_predicate_gen D1).
 
 Inductive D2 (n : nat) : Type :=
 | cd2 : D2 n.
-MetaCoq Run (graph_predicate_gen D2).
+MetaRocq Run (graph_predicate_gen D2).
 
 Inductive indexed : nat -> Type :=
 | bar : indexed O.
-MetaCoq Run (graph_predicate_gen indexed).
+MetaRocq Run (graph_predicate_gen indexed).
 
 | vcons : forall n, A -> vec A n -> vec A (S n).
 (* FIXME: this one doesn't work but should *)
@@ -864,12 +863,12 @@ MetaCoq Run (graph_predicate_gen indexed).
 Inductive fin : nat -> Set :=
 | F1 : forall {n}, fin (S n)
 | FS : forall {n}, fin n -> fin (S n).
-MetaCoq Run (graph_predicate_gen fin).
+MetaRocq Run (graph_predicate_gen fin).
 
 
 Inductive param_and_index (a b : nat) : a < b -> Type :=
 | foo : forall (pf : a < b), param_and_index a b pf.
-(* MetaCoq Run (graph_predicate_gen param_and_index). *)
+(* MetaRocq Run (graph_predicate_gen param_and_index). *)
 
 
 (*
@@ -929,4 +928,4 @@ Inductive ntree (A : Type) : Type :=
 
 *)
 
-(* MetaCoq Run (graph_predicate_gen Rep). *)
+(* MetaRocq Run (graph_predicate_gen Rep). *)

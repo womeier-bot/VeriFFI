@@ -6,14 +6,14 @@ Open Scope string.
 
 Require Import VeriFFI.generator.Rep.
 Local Obligation Tactic := gen.
-MetaCoq Run (gen_for nat).
+MetaRocq Run (gen_for nat).
 
 Require Import VeriFFI.library.meta.
 Require Import VeriFFI.generator.InGraph.
 Require Import VeriFFI.generator.Isomorphism.
 
-MetaCoq Run (gen_for string).
-MetaCoq Run (gen_for unit).
+MetaRocq Run (gen_for string).
+MetaRocq Run (gen_for unit).
 
 Require Import VeriFFI.library.meta.
 Require Import VeriFFI.library.modelled.
@@ -37,13 +37,14 @@ Definition bytes_of_string (s: string) : list Byte.int :=
   map (compose Byte.repr (compose Z.of_N Strings.Byte.to_N))
     (list_byte_of_string s).
 
+
   Definition packed_string (x: string) (rawf: list raw_field) :=
    let len := Z.of_nat (String.length x) in
    let pad_length := (8 - len mod 8)%Z in
    let bytes := (bytes_of_string x ++
           Zrepeat Byte.zero (pad_length - 1) ++ 
             (Byte.repr (pad_length - 1) :: nil))%list in
-    rawf = map (fun i : Int64.int => Some (inl (Int64.unsigned i))) (bytes_to_words bytes).
+    rawf = map (fun i : Int64.int => RawUnboxed (Int64.unsigned i)) (bytes_to_words bytes).
 
 
 Definition BYTESTRING_TAG : Z := 252.

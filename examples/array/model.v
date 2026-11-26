@@ -6,8 +6,8 @@ Open Scope string.
 
 Require Import VeriFFI.generator.Rep.
 Local Obligation Tactic := gen.
-MetaCoq Run (gen_for unit).
-MetaCoq Run (gen_for nat).
+MetaRocq Run (gen_for unit).
+MetaRocq Run (gen_for nat).
 
 Require Import VeriFFI.library.meta.
 Require Import VeriFFI.library.modelled.

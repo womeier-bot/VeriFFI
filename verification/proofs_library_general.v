@@ -5,9 +5,9 @@ Require Import VST.floyd.proofauto.
 Require Import CertiGraph.graph.graph_model.
 Require Import CertiGraph.CertiGC.GCGraph.
 
-(*
 (** ** VST Lemmas *)
 
+(* 
 (** Shows that the composites of glue code and the CertiGraph library are compatible.
     Enables the change_compspecs tactic. *)
 Lemma change_composite_env_CertiGraph :
@@ -20,7 +20,7 @@ Lemma change_composite_env_CertiGraph_inv :
   change_composite_env CompSpecs env_graph_gc.CompSpecs .
 Proof.
    make_cs_preserve CompSpecs  env_graph_gc.CompSpecs.
-Qed.
+Qed. 
 
 Lemma field_compatible_tarray_join:
   forall (n n1 : Z) (p : val) (t: type),

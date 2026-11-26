@@ -9,7 +9,7 @@ Require Import ExtLib.Structures.Monads
                ExtLib.Data.Monads.StateMonad
                ExtLib.Data.String.
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
 Require Import VeriFFI.generator.gen_utils.
 Require Import VeriFFI.library.base_representation.
@@ -29,9 +29,9 @@ Require Import VeriFFI.generator.InGraph.
 
 (* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation
-       ListNotations
-       MetaCoqNotations.
+Import MonadNotation.
+Open Scope monad.
+From MetaRocq.Template Require Import All.
 
 Set Universe Polymorphism.
 (* Set Polymorphic Inductive Cumulativity. *)
@@ -73,7 +73,10 @@ Definition fill_hole
     rev (map (fun '(id, t) =>
                 match t with
                 | tApp (tInd {| inductive_mind := kn; inductive_ind := 0 |} _) _ =>
-                    if eq_kername kn <? InGraph ?>
+                            if (match <% InGraph %> with
+                        | tInd ind _ => eq_kername kn (inductive_mind ind)
+                        | _ => false
+                          end)
                     then tApp <% @field_in_graph %> [hole; tVar id]
                     (* then tApp (tConst (MPfile ["meta"; "library"; "VeriFFI"], "field_in_graph") []) [hole; tVar id] *)
                     else tVar id
@@ -247,7 +250,7 @@ Ltac gen :=
 
 Local Obligation Tactic := gen.
 
-Unset MetaCoq Strict Unquote Universe Mode.
+Unset MetaRocq Strict Unquote Universe Mode.
 
 (* Set Universe Polymorphism. *)
 (* Set Polymorphic Inductive Cumulativity. *)

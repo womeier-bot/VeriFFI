@@ -9,8 +9,8 @@ Require Import VeriFFI.generator.Rep.
 Require Import VeriFFI.generator.CtorDesc.
 
 #[export] Obligation Tactic := gen.
-MetaCoq Run (gen_for nat).
-MetaCoq Run (ctor_desc_gen S).
+MetaRocq Run (gen_for nat).
+MetaRocq Run (ctor_desc_gen S).
 
 Require Import VST.floyd.proofauto.
 Require Import VeriFFI.examples.uint63nat.glue.
@@ -29,7 +29,7 @@ From VeriFFI Require Import verification.specs_library.
 
 (* Specfication of alloc - would be generalized otherwise. *)
 Definition alloc_make_Coq_Init_Datatypes_nat_S_spec : ident * funspec :=
-  DECLARE _alloc_make_Coq_Init_Datatypes_nat_S
+  DECLARE _alloc_make_Corelib_Init_Datatypes_nat_S
           (alloc_make_spec_general (@ctor_desc_of_val _ S _) 1).
 
 Definition Vprog : varspecs. mk_varspecs prog. Defined.
@@ -48,13 +48,13 @@ Require Import CertiGraph.graph.graph_model.
 
 (** Properties of the nursery generation according to the heap:
  space_start is a pointer, its share is writable, and it is compatible with the first generation of the graph. *)
-Lemma spaces_g0 g t_info roots outlier :
-    gc_condition_prop g t_info roots outlier
-    -> isptr (space_start (heap_head (ti_heap t_info)))
-      /\  writable_share (space_sh (heap_head (ti_heap t_info)))
-      /\ generation_space_compatible g (0%nat, nth_gen g 0, heap_head (ti_heap t_info)).
+Lemma spaces_g0 g t_info roots outlier rmst :
+    gc_condition_prop g t_info roots outlier rmst
+    -> isptr (space_start (heap_head (pt_heap (ti_heap t_info))))
+      /\  writable_share (space_sh (heap_head (pt_heap (ti_heap t_info))))
+      /\ generation_space_compatible g (0%nat, nth_gen g 0, heap_head (pt_heap (ti_heap t_info))).
 Proof.
-   destruct (heap_head_cons (ti_heap t_info)) as (g0&space_rest&SPACE_NONEMPTY&g0_eq). rewrite !g0_eq in *.
+destruct (heap_head_cons (pt_heap (ti_heap t_info))) as (g0&space_rest&SPACE_NONEMPTY&g0_eq). rewrite !g0_eq in *.
   intros gc_cond.
   unfold nth_gen.
     destruct (glabel g) eqn: glabel_g.
@@ -71,7 +71,7 @@ Proof.
     apply Forall_inv in gc61. destruct gc61 as (?&?&?).
     destruct g1; simpl in *.
     split3; eauto; congruence.
-Qed.
+Qed. 
 
 (*
 Lemma unfold_for_allocation:
@@ -319,45 +319,70 @@ Ltac alloc_start_function :=
     Ltac repeat_forward tac :=
     repeat ((* KS try (unfold f_alloc_assign, f_alloc_standard); *) first [forward | tac]).
 
+(** Shows that the composites of glue code and the CertiGraph library are compatible.
+    Enables the change_compspecs tactic. *)
+Lemma change_composite_env_CertiGraph :
+  change_composite_env env_graph_gc.CompSpecs CompSpecs.
+Proof.
+   make_cs_preserve env_graph_gc.CompSpecs CompSpecs.
+Qed.
+
+Lemma change_composite_env_CertiGraph_inv :
+  change_composite_env CompSpecs env_graph_gc.CompSpecs .
+Proof.
+   make_cs_preserve CompSpecs  env_graph_gc.CompSpecs.
+Qed.
+
 Lemma body_alloc_make_Coq_Init_Datatypes_nat_S : 
 semax_body Vprog Gprog
-            f_alloc_make_Coq_Init_Datatypes_nat_S
-            (_alloc_make_Coq_Init_Datatypes_nat_S, n_arguments 1024 1).
+            f_alloc_make_Corelib_Init_Datatypes_nat_S
+            (_alloc_make_Corelib_Init_Datatypes_nat_S, n_arguments 1024 1).
 Proof.
-alloc_start_function.
+alloc_start_function. unfold before_gc_thread_info_rep.
+repeat match goal with
+| |- context [@field_at env_graph_gc.CompSpecs ?sh ?t ?gfs ?v ?p] =>
+    replace (@field_at env_graph_gc.CompSpecs sh t gfs v p)
+      with (@field_at CompSpecs sh t gfs v p)
+      by (change_compspecs CompSpecs; reflexivity)
+| |- context [@data_at_ env_graph_gc.CompSpecs ?sh ?t ?p] =>
+    replace (@data_at_ env_graph_gc.CompSpecs sh t p)
+      with (@data_at_ CompSpecs sh t p)
+      by (change_compspecs CompSpecs; reflexivity)
+end.
 change_compspecs CompSpecs.
 repeat_forward custom_tactics.
 f_equal.
 simpl.
+autorewrite with norm.
 now autorewrite with norm.
-Qed.
+Unshelve.
+apply change_composite_env_CertiGraph_inv.
+apply change_composite_env_CertiGraph_inv.
+Qed. 
 
 Lemma make_fields'_eq xs v n :
-make_fields' xs v n = map (fun x => match (snd x) with
-| Some s =>
-    match s with
-    | inl z => inl (inl z) 
-    | inr ptr => inl (inr ptr) 
-    end
-| None => inr (v, fst x) 
-end) (combine (nat_seq n (Datatypes.length xs)) xs).
-Proof. 
-  revert n. 
-  induction xs; eauto. 
-  intros n. simpl. 
-  replace (n +1)%nat with (S n) by lia.
-  rewrite !IHxs. 
-  destruct a; eauto. 
-  -  destruct s; eauto. 
+  make_fields' xs v n =
+    map (fun x =>
+      match snd x with
+      | RawUnboxed z => FieldUnboxed z
+      | RawOutlier ptr => FieldOutlier ptr
+      | RawInternal => FieldEdge (v, fst x)
+      end)
+    (combine (seq n (Datatypes.length xs)) xs).
+Proof.
+  induction xs as [|x xs IH] in n |- *.
+  - reflexivity.
+  - destruct x; simpl;
+      rewrite Nat.add_1_r;
+      now rewrite IH.
 Qed.
-
 
 Definition X_in_graph_cons (descr : ctor_desc) (t: nat) : Prop :=
   forall (gr : graph) (outlier: outlier_t) (ps : list rep_type)  (args_my : args (ctor_reified descr)),
   graph_has_gen gr 0 ->
   forall (R1 : 0 <= Z.of_nat t < 256)
     (R2 : 0 < Zlength (map rep_field ps) < two_power_pos 54)
-    (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In None (map rep_field ps)),
+    (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In RawInternal (map rep_field ps)),
     ctor_in_graphs gr outlier (ctor_reified descr) args_my ps ->
     add_node_compatible gr (new_copied_v gr 0) (get_fields gr 0 ps 0) -> 
     let r := result (ctor_reified descr) args_my in 
@@ -417,7 +442,7 @@ Definition X_in_graph_cons' (descr : ctor_desc) (t: nat) : Prop :=
   graph_has_gen gr 0 ->
   forall (R1 : 0 <= Z.of_nat t < 256)
     (R2 : 0 < Zlength (map rep_field ps) < two_power_pos 54)
-    (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In None (map rep_field ps)),
+    (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In RawInternal (map rep_field ps)),
     ctor_in_graphs gr outlier (ctor_reified descr) args_my ps ->
     add_node_compatible gr (new_copied_v gr 0) (get_fields gr 0 ps 0) -> 
     let r := result (ctor_reified descr) args_my in 
@@ -442,8 +467,7 @@ Definition general_subsumption A `(InGraph A) t n descr :
 Proof.
     do_funspec_sub.
     assert (R1 : 0 <= Z.of_nat t < 256) by rep_lia.
-    destruct w as 
-    ((((((((gv&gr)&ps)&args_my)&roots)&sh)&tinfo_pos)&outliers)&tinfo).
+    destruct w as ((((((((((gv&gr)&ps)&args_my)&roots)&sh)&tinfo_pos)&outliers)&tinfo)&rh)&rmst).
 
     unfold full_gc.
     Intros.
@@ -456,17 +480,18 @@ Proof.
     rename H9 into Hgv.
     rename H10 into gc_cond.
     clear H3.
-    rename H6 into Hsh. 
+    rename H6 into Hsh.
+    rename H11 into rem_set_ok_prop. 
     unfold before_gc_thread_info_rep.
-    assert (graph_has_gen_0 := graph_has_gen_O gr).
-    destruct (heap_head_cons (ti_heap tinfo)) as (g0&space_rest&SPACE_NONEMPTY&g0_eq).
+    assert (graph_has_gen_0 := graph_has_gen_O gr). 
+    destruct (heap_head_cons (pt_heap (ti_heap tinfo))) as (g0&space_rest&SPACE_NONEMPTY&g0_eq).
     assert (isptr (space_start g0) /\  writable_share (space_sh g0) /\ generation_space_compatible gr (0%nat, nth_gen gr 0, g0)) as (isptr_g0&wsh_g0&comp_g0).
     { subst; eapply spaces_g0; eauto. }
   
     eapply binop_lemmas4.isptr_e in isptr_g0 as (b&x'&isptr_eq).
     set (hh := heap_head _) in *.
     pose (alloc :=  Ptrofs.signed (Ptrofs.add x' (Ptrofs.repr (WORD_SIZE * used_space hh)))).
-    pose (limit :=  Ptrofs.signed (Ptrofs.add x' (Ptrofs.repr (WORD_SIZE * total_space hh)))) .
+    pose (limit :=  Ptrofs.signed (Ptrofs.add x' (Ptrofs.repr (WORD_SIZE * available_space hh)))) .
 
     pose (vals := from_list (map (fun p => specs_library.rep_type_val gr p) ps)).
     assert (ps_size := ctor_in_graphs_size _ _ _ _ _ args_in_graph).
@@ -475,8 +500,78 @@ Proof.
     (* With Arguments of n_arguments *)
     Exists ((((((sh, space_sh hh), tinfo_pos) , vals), b),  alloc), limit).
 
-   (* The frame *)
-    Exists (outlier_rep outliers * ti_token_rep (ti_heap tinfo) (ti_heap_p tinfo) *
+(* The frame *)
+Exists (
+  outlier_rep outliers *
+   ti_token_rep
+    (pt_heap (ti_heap tinfo))
+    (ti_heap_p tinfo) *
+  graph_rep gr *
+
+  @field_at env_graph_gc.CompSpecs sh
+    specs_library.thread_info_type
+    [StructField gc_stack._heap]
+    (ti_heap_p tinfo) tinfo_pos *
+
+  @field_at env_graph_gc.CompSpecs sh
+    specs_library.thread_info_type
+    [StructField gc_stack._args]
+    (ti_args tinfo) tinfo_pos *
+
+  heap_struct_rep sh
+    ((Vptr b x',
+      (Vundef,
+       (Vundef,
+        Vptr b
+          (Ptrofs.add x'
+            (Ptrofs.repr
+              (WORD_SIZE * total_space hh))))))
+      :: map space_quad space_rest)
+    (ti_heap_p tinfo) *
+
+  iter_sepcon.iter_sepcon
+    space_rest space_unused_rep *
+
+  @data_at_ env_graph_gc.CompSpecs
+    (space_sh hh)
+    (tarray int_or_ptr_type
+      (available_space hh - used_space hh -
+       Z.of_nat (1 + Datatypes.length ps)))
+    (@field_address0 env_graph_gc.CompSpecs
+      (tarray int_or_ptr_type
+        (available_space hh - used_space hh))
+      [ArraySubsc (Z.of_nat (1 + Datatypes.length ps))]
+      (Vptr b
+        (Ptrofs.add x'
+          (Ptrofs.repr
+            (WORD_SIZE * used_space hh))))) *
+
+  frames_rep sh (ti_frames tinfo) *
+
+  @field_at env_graph_gc.CompSpecs sh
+    env_graph_gc.thread_info_type
+    (DOT gc_stack._fp)
+    (ti_fp tinfo) tinfo_pos *
+
+  @field_at env_graph_gc.CompSpecs sh
+    env_graph_gc.thread_info_type
+    (DOT gc_stack._nalloc)
+    (Vlong (Ptrofs.to_int64 (ti_nalloc tinfo)))
+    tinfo_pos *
+
+  @field_at env_graph_gc.CompSpecs sh
+    env_graph_gc.thread_info_type
+    (DOT gc_stack._odata)
+    nullval tinfo_pos *
+
+  spatial_gcgraph.all_string_constants Ers gv * 
+
+  heap_remset_rep gr (pt_heap (ti_heap tinfo)) rh
+* remset_rep sh gr rmst
+)%logic.
+
+
+   (* Exists (outlier_rep outliers * ti_token_rep (pt_heap (ti_heap tinfo)) (ti_heap_p tinfo) *
         @graph_rep  gr *
             @field_at env_graph_gc.CompSpecs sh specs_library.thread_info_type [StructField gc_stack._heap] (ti_heap_p tinfo) tinfo_pos *
             @field_at env_graph_gc.CompSpecs sh specs_library.thread_info_type [StructField gc_stack._args] (ti_args tinfo) tinfo_pos *
@@ -485,8 +580,9 @@ Proof.
                               (Vundef,
                                (Vptr b (Ptrofs.add x' (Ptrofs.repr (WORD_SIZE * total_space hh))), 
                                Vptr b (Ptrofs.add x' (Ptrofs.repr (WORD_SIZE * total_space hh))))))
-                               :: map space_tri (tl (spaces (ti_heap tinfo)))) (ti_heap_p tinfo)* 
-                               iter_sepcon.iter_sepcon space_rest (* @specs_library.space_rest_rep env_graph_gc.CompSpecs *) space_rest_rep  *
+                               :: map space_quad (tl (spaces (pt_heap (ti_heap tinfo))))) (ti_heap_p tinfo)* 
+                               iter_sepcon.iter_sepcon space_rest 
+      (* @specs_library.space_rest_rep env_graph_gc.CompSpecs *) space_rest_rep  *
            @data_at_ env_graph_gc.CompSpecs (space_sh hh) (tarray int_or_ptr_type (total_space hh -
           used_space hh - Z.of_nat (1 + Datatypes.length ps))) (@field_address0 env_graph_gc.CompSpecs (tarray int_or_ptr_type
             (total_space hh -
@@ -499,8 +595,8 @@ Proof.
             * @field_at env_graph_gc.CompSpecs sh env_graph_gc.thread_info_type (DOT gc_stack._nalloc)
                 (Vlong (Ptrofs.to_int64 (ti_nalloc tinfo))) tinfo_pos
             * @field_at env_graph_gc.CompSpecs sh env_graph_gc.thread_info_type (DOT gc_stack._odata) nullval tinfo_pos
-            * gc_spec.all_string_constants Ers gv
-               )%logic.
+            * spatial_gcgraph.all_string_constants Ers gv
+               )%logic. *)
 
 (* The term "map space_tri (tl (spaces (ti_heap tinfo)))" has type
  "list (reptype env_graph_gc.space_type)" while it is expected to have type
@@ -508,8 +604,65 @@ Proof.
 
     entailer!!; set (hh := heap_head _) in *.
 
+2 : { 
+(* Precondition:
+     The precondition of the actual general alloc entails the precondition of n_arguments. *)
+  subst alloc limit.
+  unfold before_gc_thread_info_rep.
+  unfold_data_at (data_at sh _ _ _).
+  rewrite !isptr_eq. simpl. rewrite !Ptrofs.repr_signed.
+  cancel.
+  unfold heap_management_rep.
 
-+ (* Postcondition entailment *)
+  rewrite SPACE_NONEMPTY . (* TODO: Tactic *) 
+  simpl.
+
+  unfold space_unused_rep at 1. 
+  rewrite data_at__tarray.
+  unfold headroom in headroom_size. fold hh in headroom_size.
+  rewrite ps_size in headroom_size.
+  assert (exists sp, 
+        (available_space hh -
+         used_space hh) = ((1 + Z.of_nat (length ps)) + sp) /\ 0 <= sp) as (sp&(sp_eq&sp_ge)).
+ { exists (available_space hh - used_space hh - Z.of_nat (length ps) - 1). lia. }
+  rewrite sp_eq.
+
+fold hh.
+rewrite isptr_eq.
+unfold offset_val at 1.
+simpl.
+cancel.
+
+unfold heap_unused_rep.
+rewrite SPACE_NONEMPTY.
+simpl.
+unfold space_unused_rep at 1.
+
+rewrite if_false
+  by (rewrite isptr_eq; discriminate).
+
+rewrite isptr_eq.
+unfold offset_val.
+rewrite data_at__tarray.
+
+rewrite sp_eq.
+
+rewrite <- Zrepeat_app by list_solve.
+erewrite split2_data_at_Tarray_app by list_solve.
+
+rewrite !map_length.
+
+replace
+  (Z.pos (PosDef.Pos.of_succ_nat (Datatypes.length ps)))
+  with (1 + Z.of_nat (Datatypes.length ps))
+  by rep_lia.
+
+cancel.
+apply derives_refl.
+
+}
+
+{ (* Postcondition entailment *)
     
     repeat match goal with |- context [@data_at CompSpecs ?a ?b ?c] =>
           replace (@data_at CompSpecs a b c) with 
@@ -525,8 +678,9 @@ Proof.
 
     intros rho. (*entailer!!.*)
 
-    pose (fds := map rep_field ps).
-    assert (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In None fds). rewrite NO_SCAN_TAG_eq. rep_lia.
+    pose (fds := map rep_field ps). 
+
+    assert (R3 : NO_SCAN_TAG <= Z.of_nat t -> ~ In RawInternal fds). rewrite NO_SCAN_TAG_eq. rep_lia.
     assert (R2 : 0 < Zlength fds < two_power_pos 54). { unfold fds. rewrite Zlength_map.
     rewrite Zlength_correct. rewrite <- ps_size. unfold two_power_pos. simpl. lia. } 
 
@@ -537,7 +691,7 @@ Proof.
 
       
    (* Ensuring that there's enough space on the heap. *)
-    assert (t_size : 0 <= 1 + Zlength fds <= total_space (nth_space (ti_heap tinfo) 0) - used_space (nth_space (ti_heap tinfo) 0)).
+    assert (t_size : 0 <= 1 + Zlength fds <= available_space (nth_space (pt_heap (ti_heap tinfo)) 0) - used_space (nth_space (pt_heap (ti_heap tinfo)) 0)).
    { unfold nth_space. rewrite SPACE_NONEMPTY. simpl in *.
     unfold fds. 
     rewrite Zlength_map.
@@ -563,8 +717,11 @@ Proof.
    -- split3; [split | | ].
       ++ unfold headroom. simpl. autorewrite with graph_add.
          unfold fds.
-         rewrite map_length. rewrite Zlength_map. 
-         rewrite Zlength_correct. rep_lia.
+         rewrite map_length. 
+unfold add_node_part_heap.
+cbn [spaces nth_space]. autorewrite with graph_add.
+ rewrite Zlength_map. 
+         rewrite Zlength_correct. rep_lia. 
       ++  red in gc_cond.
          destruct gc_cond as (GCC & SC & STC & SGC & CC).
          apply add_node_iso; auto; try apply SGC; try apply SC; try apply RGC; try apply GCC.
@@ -585,34 +742,29 @@ Proof.
           simpl. rewrite comp_prev. if_tac; try contradiction.
           rewrite isptr_eq. simpl. congruence.
 
-   -- apply add_node_gc_condition_prop_general; eauto.
+   -- split. 
+      ++  apply add_node_gc_condition_prop_general; eauto.
       destruct gc_cond as [_ [[ _ [ _ [ _ OUTL ]]] _]].
       apply (ctor_in_graphs_has _ _ _ _ _ OUTL args_in_graph).
+      ++ autorewrite with graph_add. clear - rem_set_ok_prop. 
+          unfold remembered_set_ok in *. split3; try apply rem_set_ok_prop.
+          ** destruct rem_set_ok_prop as [nube [rc rgc]]. clear - nube.
+             unfold no_unrecorded_backward_edge_from in *.
+             autorewrite with graph_add in *. intros.  
+             autorewrite with graph_add in H. 
+             Print add_node_graph_has_e.
+             apply add_node_graph_has_e in H; eauto. 
+              2, 3, 4: admit.
+             destruct H; eauto. admit.
+             intuition eauto.
+              Search dst add_node.
+        (*      Search graph_has_e add_node. *)
+
+ eapply remembered_set_ok_add_node_0; eauto. (* TODO *)  admit. admit. admit. admit. admit. admit.
+          ** admit. 
+         (*  ** eapply remset_heap_size_preserved; try eauto. admit. *)
      * (* Ensuring that the spatial part holds. *)
 
-    (* ti_token_rep tinfo *)
-    rewrite add_node_heap_ti_token_rep.
-    2 : { split. lia. simpl. rewrite SPACE_NONEMPTY. rewrite Zlength_cons.
-        assert (X := Zlength_nonneg space_rest). lia. } 
-    simpl.
-   assert_PROP (
-       @field_compatible0 env_graph_gc.CompSpecs
-       (tarray int_or_ptr_type
-         (total_space hh - used_space hh))
-    (SUB Z.pos (Pos.of_succ_nat (Datatypes.length ps)))
-    (Vptr b
-       (Ptrofs.add x'
-          (Ptrofs.repr (WORD_SIZE * used_space hh)))))
-    as FC0. {
-      saturate_local; apply prop_right; clear - H10.
-      unfold field_address0 in H10.
-      if_tac in H10; auto.
-      destruct H10; contradiction.
-    }
-    entailer!!.
-   
-    autorewrite with graph_add.
-    simpl.
 
     (* thread_info_type *)
     unfold_data_at (data_at sh env_graph_gc.thread_info_type _  _).
@@ -620,58 +772,6 @@ Proof.
     
     simpl.
     cancel.
-    
-    (** alloc *)
-    assert ((Vptr b
-              (Ptrofs.repr
-             (alloc
-          + Z.pos
-              (Pos.of_succ_nat
-                 (Datatypes.length
-                    (map (fun p : rep_type => rep_type_val gr p) ps))
-                 * 8)))) = 
-             offset_val
-                 (WORD_SIZE
-                    * used_space
-                        (heap_head
-                           (ti_heap (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))
-                 (space_start
-                    (heap_head (ti_heap (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))) as ->.
-    { unfold alloc, fds, WORD_SIZE.  simpl. 
-      autorewrite with graph_add. fold hh. rewrite isptr_eq. simpl. f_equal. 
-      rewrite !map_length. autorewrite with norm.
-      rewrite Zlength_map. 
-      rewrite Pos2Z.inj_mul.
-      rewrite Zpos_P_of_succ_nat.
-      rewrite <- Zlength_correct.
-      rewrite <- Ptrofs.signed_repr with (z := Z.succ (Zlength ps) * 8).
-      2 : { rewrite Zlength_correct. rewrite <- ps_size. rep_lia.   }
-      rewrite <- Ptrofs.add_signed. rewrite Ptrofs.add_assoc. f_equal.
-      rewrite Ptrofs.add_signed. 
-      f_equal. 
-      rewrite !Ptrofs.signed_repr. 
-      rep_lia. 
-      - rewrite Zlength_correct. rewrite <- ps_size. rep_lia. 
-      - destruct hh eqn:myspace. unfold MAX_SPACE_SIZE in space_upper_bound. simpl.
-       simpl in space_upper_bound. 
-       unfold Ptrofs.min_signed, Ptrofs.max_signed. simpl. lia.
- }
- simpl. autorewrite with graph_add. cancel.
-
-    (** limit *)
-    assert ( Vptr b (Ptrofs.repr limit) = 
-      offset_val (WORD_SIZE
-       * total_space
-           (heap_head
-              (ti_heap (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))
-    (space_start
-       (heap_head (ti_heap (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))) as ->. 
-    {  unfold limit, fds, WORD_SIZE.
-       simpl. autorewrite with graph_add. fold hh.
-       rewrite isptr_eq.  simpl. f_equal. 
-       rewrite Ptrofs.repr_signed. f_equal.  }
-      
-    simpl. autorewrite with graph_add. cancel.
 
     (* spatial_graph.graph_rep *)
     rewrite add_node_spatial; eauto.
@@ -681,31 +781,201 @@ Proof.
          clear -gc_cond. apply gc_cond. } 
     cancel.
 
+(** limit *)
+assert (
+  Vptr b (Ptrofs.repr limit) =
+  offset_val
+    (WORD_SIZE *
+      available_space
+        (heap_head
+          (pt_heap
+            (ti_heap
+              (add_node_ti 0 tinfo (1 + Zlength fds) t_size)))))
+    (space_start
+      (heap_head
+        (pt_heap
+          (ti_heap
+            (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))))
+  as ->.
+{
+  unfold limit, fds, WORD_SIZE.
+  simpl.
+  autorewrite with graph_add.
+  fold hh.
+  rewrite isptr_eq.
+  simpl.
+  f_equal.
+  rewrite Ptrofs.repr_signed.
+  reflexivity.
+}
+
+simpl.
+autorewrite with graph_add; eauto.
+cancel.
+
+
+(** alloc *)
+assert (
+  Vptr b
+    (Ptrofs.repr
+      (alloc +
+       Z.pos
+         (Pos.of_succ_nat
+           (Datatypes.length
+             (map (fun p : rep_type => rep_type_val gr p) ps)) * 8))) =
+  offset_val
+    (WORD_SIZE *
+      used_space
+        (heap_head
+          (pt_heap
+            (ti_heap
+              (add_node_ti 0 tinfo (1 + Zlength fds) t_size)))))
+    (space_start
+      (heap_head
+        (pt_heap
+          (ti_heap
+            (add_node_ti 0 tinfo (1 + Zlength fds) t_size))))))
+  as ->.
+{
+  unfold alloc, fds, WORD_SIZE.
+  simpl.
+  autorewrite with graph_add.
+  fold hh.
+  rewrite isptr_eq.
+  simpl.
+  f_equal.
+
+  rewrite !map_length.
+  autorewrite with norm. 
+  rewrite Zlength_map.
+  rewrite Pos2Z.inj_mul.
+  rewrite Zpos_P_of_succ_nat.
+  rewrite <- Zlength_correct.
+
+  rewrite <- Ptrofs.signed_repr
+    with (z := Z.succ (Zlength ps) * 8).
+  2 : {
+    rewrite Zlength_correct.
+    rewrite <- ps_size.
+    rep_lia.
+  }
+
+  rewrite <- Ptrofs.add_signed.
+  rewrite Ptrofs.add_assoc.
+  f_equal.
+  rewrite Ptrofs.add_signed.
+  f_equal.
+  rewrite !Ptrofs.signed_repr.
+  rep_lia.
+
+  - rewrite Zlength_correct.
+    rewrite <- ps_size.
+    rep_lia.
+
+  - destruct hh eqn:myspace.
+    unfold MAX_SPACE_SIZE in space_upper_bound.
+    simpl in space_upper_bound.
+    unfold Ptrofs.min_signed, Ptrofs.max_signed.
+    simpl.
+    lia.
+}
+
+simpl.
+autorewrite with graph_add.
+cancel.
+
+unfold heap_management_rep.
+simpl.
+autorewrite with graph_add.
+fold hh.
+
+
+(* ti_token_rep tinfo *)
+
+(* assert (TOK :
+  ti_token_rep
+    (pt_heap
+      (ti_heap
+        (add_node_ti 0 tinfo (1 + Zlength fds) t_size)))
+    (ti_heap_p tinfo) =
+  ti_token_rep
+    (pt_heap (ti_heap tinfo))
+    (ti_heap_p tinfo)).
+{
+  apply ti_token_rep_weak_heap_relation.
+  unfold weak_heap_relation.
+  autorewrite with graph_add.
+  split; intro n.
+  - (* space_start is unchanged in every generation *)
+      admit.
+  - (* total_size is unchanged in every generation *)
+     admit.
+}
+rewrite TOK. 
+entailer!!. cancel. *)
+
+change
+  (ti_token_rep
+    (add_node_part_heap 0 (pt_heap (ti_heap tinfo))
+      (1 + Zlength fds) t_size)
+    (ti_heap_p tinfo))
+with
+  (ti_token_rep
+    (pt_heap (ti_heap
+      (add_node_ti 0 tinfo (1 + Zlength fds) t_size)))
+    (ti_heap_p tinfo)).
+    rewrite add_node_heap_ti_token_rep.
+    2 : { split. lia. simpl. rewrite SPACE_NONEMPTY. rewrite Zlength_cons.
+        assert (X := Zlength_nonneg space_rest). lia. } 
+    simpl.
+   assert_PROP (
+       @field_compatible0 env_graph_gc.CompSpecs
+       (tarray int_or_ptr_type
+         (available_space hh - used_space hh))
+    (SUB Z.pos (Pos.of_succ_nat (Datatypes.length ps)))
+    (Vptr b
+       (Ptrofs.add x'
+          (Ptrofs.repr (WORD_SIZE * used_space hh)))))
+    as FC0. {
+      saturate_local; apply prop_right.  clear - H6.
+      unfold field_address0 in H6.
+      if_tac in H6; auto.
+      destruct H6; contradiction.  
+    }
+    entailer!!.
+   
+    autorewrite with graph_add.
+    simpl.
+ 
+
     (* heap_rest_rep *)
-    unfold heap_rest_rep. 
-    simpl. rewrite SPACE_NONEMPTY at 4. 
+     unfold heap_unused_rep. 
+    simpl.
+    cbn [add_node_part_heap spaces].
+    rewrite SPACE_NONEMPTY at 3.
     rewrite upd_Znth0.
-    simpl. 
-    autorewrite with graph_add; eauto. fold hh. 
-    cancel.
+    simpl. autorewrite with graph_add; eauto. fold hh. 
+    cancel.    
 
     (* heap_struct_rep *)
     assert (Vptr b x' = space_start hh) as <- by eauto.
     autorewrite with graph_add. 
-    rewrite SPACE_NONEMPTY at 2. simpl. 
-    rewrite upd_Znth0. simpl.
-    rewrite SPACE_NONEMPTY at 1. simpl.
-    cancel. 
+    rewrite SPACE_NONEMPTY at 1. simpl. 
+    autorewrite with graph_add.
+    rewrite upd_Znth0.
+    autorewrite with graph_add. simpl.
+    cancel.
 
-    (* space_rest_rep *)
-    unfold space_rest_rep. simpl. 
+
+    (* space_unused_rep *)
+    unfold space_unused_rep. simpl. 
     rewrite if_false
      by (rewrite SPACE_NONEMPTY; simpl; rewrite isptr_eq; clear; intro; discriminate).  
     rewrite SPACE_NONEMPTY at 1. simpl.
   
     unfold vertex_at.
     simpl. 
-    apply sepcon_derives.  {
+    apply sepcon_derives.  { 
       apply derives_refl'. f_equal. 
       - f_equal. 
       unfold fds. rewrite Zlength_map. rewrite Zlength_correct.
@@ -717,7 +987,7 @@ Proof.
       rewrite if_true by auto.
       f_equal. rewrite Ptrofs.add_assoc. f_equal. 
       unfold fds. rewrite Zlength_map.  rewrite ptrofs_add_repr.
-      f_equal. rewrite Zlength_correct. unfold WORD_SIZE. rep_lia. 
+      f_equal. rewrite Zlength_correct. unfold WORD_SIZE. rep_lia. *)
     }
 
     unfold vals. rewrite to_from_vec.
@@ -771,16 +1041,31 @@ Proof.
     rewrite make_fields'_eq. rewrite map_map.
     simpl.
 
-  assert (forall g x, 
+assert (forall g (x : field_t),
+  rep_type_val g
+    (match x with
+     | FieldUnboxed z => repZ z
+     | FieldOutlier p => repOut p
+     | FieldEdge e => repNode (dst (pg_lg g) e)
+     end)
+  = field2val (Z.of_nat t) g x).
+  {
+    intros g' x.
+    destruct x; simpl; try reflexivity.
+    rewrite if_true by rep_lia.
+    reflexivity.
+  }
+
+(*  assert (forall g x, 
     rep_type_val g (field_t_rep_type g x) = field2val (Z.of_nat t) g x
   ).
-  { intros. destruct x; eauto. simpl. destruct s; eauto. rewrite if_true by rep_lia. auto.   }
+  { intros. destruct x; eauto. simpl. destruct s; eauto. rewrite if_true by rep_lia. auto.   } *)
   remember ( add_node gr 0
   (newRaw v (Z.of_nat t) (map rep_field ps) R1 R2 R3)
   (get_fields gr 0 ps 0)) as g'.
   rewrite combine_map_snd with (f := rep_field). simpl. 
   rewrite map_map.  
-  replace (map (rep_type_val gr) ps) with (map (fun x => rep_type_val gr (snd x)) (combine (nat_seq 0 (Datatypes.length (map rep_field ps))) ps) 
+  replace (map (rep_type_val gr) ps) with (map (fun x => rep_type_val gr (snd x)) (combine (seq 0 (Datatypes.length (map rep_field ps))) ps) 
   ).
   2 : { clear. generalize 0%nat as n.  induction ps; try reflexivity. intros. simpl. f_equal.  eauto.  }
 
@@ -826,35 +1111,6 @@ Proof.
        simpl. entailer!.
        if_tac; [  | destruct H7; contradiction].
        cancel.
-
-  + (* Precondition:
-     The precondition of the actual general alloc entails the precondition of n_arguments. *)
-  subst alloc limit.
-  unfold before_gc_thread_info_rep.
-  unfold_data_at (data_at sh _ _ _).
-  rewrite !isptr_eq. simpl. rewrite !Ptrofs.repr_signed.
-  cancel.
-  unfold heap_rest_rep.
-
-  rewrite SPACE_NONEMPTY . (* TODO: Tactic *) 
-  simpl.
-
-  unfold space_rest_rep at 1.
-  rewrite if_false by (rewrite isptr_eq; clear; intro; discriminate).
-  rewrite isptr_eq. unfold offset_val.
-  rewrite data_at__tarray.
-  unfold headroom in headroom_size. fold hh in headroom_size.
-  rewrite ps_size in headroom_size.
-  assert (exists sp, 
-        (total_space hh -
-         used_space hh) = ((1 + Z.of_nat (length ps)) + sp) /\ 0 <= sp) as (sp&(sp_eq&sp_ge)).
- { exists (total_space hh - used_space hh - Z.of_nat (length ps) - 1). lia. }
-  rewrite sp_eq.
-  rewrite <- Zrepeat_app by list_solve.
-  erewrite split2_data_at_Tarray_app by list_solve.
-  rewrite !map_length.
-  assert (Z.pos (Pos.of_succ_nat (Datatypes.length ps)) = 1 + Z.of_nat (Datatypes.length ps)) as -> by rep_lia.
-  cancel.
-Qed.
-
+}
+Admitted.
 

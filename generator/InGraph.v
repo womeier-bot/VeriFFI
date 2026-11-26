@@ -190,13 +190,14 @@ Ltac in_graph_gen_tac :=
           end);
   econstructor; [solve [prove_has_v] | solve [prove_monotone] | solve [prove_outlier_compat] | solve [prove_isomorphism]].
 
-Require Import MetaCoq.Template.All.
+Require Import MetaRocq.Template.All.
 
 (* Warning: MetaCoq doesn't use the Monad notation from ExtLib,
   therefore don't expect ExtLib functions to work with TemplateMonad. *)
-Import monad_utils.MCMonadNotation
-       ListNotations
-       MetaCoqNotations.
+From MetaRocq.Utils Require Import monad_utils.
+
+Import MonadNotation.
+Open Scope monad.
 
 
 Definition generate_InGraph_instance_type

@@ -36,11 +36,15 @@ Definition array_type := int_or_ptr_type.
 
 (** Propositional conditions from the garbage collector specification and getting the isomorphism property for the garbage collector:
 The thread_info has to be a new one, roots and outlier stay preserved *)
-Definition gc_condition_prop g (t_info: GCGraph.thread_info) roots outlier :=
-  garbage_collect_condition g (ti_heap t_info) 
-/\ super_compatible g (ti_heap t_info) (frames2rootpairs (ti_frames t_info)) roots outlier
-/\ safe_to_copy g
-/\ gc_correct.sound_gc_graph g /\ copy_compatible g.
+Definition gc_condition_prop g (t_info: GCGraph.thread_info) roots outlier   (rmst : remset) :=
+  garbage_collect_condition g (pt_heap (ti_heap t_info))
+  /\ super_compatible g (pt_heap (ti_heap t_info))
+       (frames2rootpairs (ti_frames t_info)) roots outlier
+  /\ safe_to_copy g
+  /\ gc_correct.sound_gc_graph g
+  /\ copy_compatible g
+  /\ remembered_set_ok 0 g (pt_heap (ti_heap t_info))
+       outlier (rs_heap (ti_heap t_info)) rmst.
 (*
 Definition space_rest_rep {cs : compspecs} (sp: space): mpred :=
   if (Val.eq sp.(space_start) nullval)
@@ -54,22 +58,37 @@ Definition heap_rest_rep {cs: compspecs} (hp: heap): mpred :=
 *)
 
 (* Full condition for the garbage collector *)
-Definition full_gc g (t_info: GCGraph.thread_info) roots outlier ti sh gv :=
-  (outlier_rep outlier * before_gc_thread_info_rep sh t_info ti 
-  * ti_token_rep (ti_heap t_info) (ti_heap_p t_info) * graph_rep g 
-  * gc_spec.all_string_constants Ers gv
-  && !!gc_condition_prop g t_info roots outlier)%logic.
+Definition full_gc g
+    (t_info : GCGraph.thread_info) roots outlier ti rh rmst sh gv :=
+  (  (outlier_rep outlier *
+      before_gc_thread_info_rep sh t_info ti *
+      heap_remset_rep g
+        (pt_heap (ti_heap t_info)) rh *
+      remset_rep sh g rmst *
+      graph_rep g *
+      spatial_gcgraph.all_string_constants Ers gv)
+     && !! (gc_condition_prop g t_info roots outlier rmst /\
+            remembered_set_ok 0 g
+              (pt_heap (ti_heap t_info))
+              outlier rh rmst))%logic.
 
-Lemma full_gc_fold:
-  forall gv g t_info roots outlier ti sh,
-  gc_condition_prop g t_info roots outlier ->
-   outlier_rep outlier *
-   before_gc_thread_info_rep sh t_info ti *
-   ti_token_rep (ti_heap t_info) (ti_heap_p t_info) * 
-   graph_rep g *
-   gc_spec.all_string_constants Ers gv
-  |--   full_gc g (t_info: GCGraph.thread_info) roots outlier ti sh gv.
-Proof. intros. unfold full_gc. entailer!!.
+Lemma full_gc_fold :
+  forall gv g t_info roots outlier ti sh rh rmst,
+    gc_condition_prop g t_info roots outlier rmst ->
+    remembered_set_ok 0 g
+      (pt_heap (ti_heap t_info)) outlier rh rmst ->
+
+    outlier_rep outlier *
+    before_gc_thread_info_rep sh t_info ti *
+    heap_remset_rep g (pt_heap (ti_heap t_info)) rh *
+    remset_rep sh g rmst *
+    graph_rep g *
+    spatial_gcgraph.all_string_constants Ers gv
+    |-- full_gc g t_info roots outlier ti rh rmst sh gv.
+Proof.
+  intros.
+  unfold full_gc.
+  entailer!.
 Qed.
 
 Definition frame_rep sh (fr vr prev: val) (al: list val) :=
@@ -149,35 +168,34 @@ split; intro FIT; simplify_value_fits in FIT; destruct FIT as [? [? ?] ];
 simplify_value_fits; split3; auto.
 Qed.
 
-
-Definition root_t_of_rep_type (v: rep_type) : root_t :=
-   match v with
-   | repZ i => inl (inl i)
-   | repOut p => inl (inr p)
-   | repNode x => inr x
-  end.
-
-Definition rep_type_of_root_t (v: root_t) : rep_type :=
+Definition exterior_t_of_rep_type (v : rep_type) : exterior_t :=
   match v with
-  | inl (inl i) => repZ i 
-  | inl (inr p) => repOut p 
-  | inr x => repNode x 
+  | repZ i => ExteriorUnboxed i
+  | repOut p => ExteriorOutlier p
+  | repNode x => ExteriorVertex x
+  end.
+
+Definition rep_type_of_exterior_t (v : exterior_t) : rep_type :=
+  match v with
+  | ExteriorUnboxed i => repZ i
+  | ExteriorOutlier p => repOut p
+  | ExteriorVertex x => repNode x
   end.
 
 
-Lemma root_t_of_rep_type_of_root_t: forall r, root_t_of_rep_type (rep_type_of_root_t r) = r.
+Lemma exterior_t_of_rep_type_of_exterior_t: forall r, exterior_t_of_rep_type (rep_type_of_exterior_t r) = r.
 Proof.
 destruct r; try destruct s; simpl; auto.
 Qed.
 
-Lemma rep_type_of_root_t_of_rep_type: forall r, rep_type_of_root_t (root_t_of_rep_type r) = r.
+Lemma rep_type_of_exterior_t_of_rep_type: forall r, rep_type_of_exterior_t (exterior_t_of_rep_type r) = r.
 Proof.
 destruct r; auto.
 Qed.
 
 Lemma graph_iso_Zlength: 
-  forall (g1 :graph) (roots1: list root_t)
-         (g2: graph) (roots2: list root_t),
+  forall (g1 :graph) (roots1: list exterior_t)
+         (g2: graph) (roots2: list exterior_t),
     gc_graph_iso g1 roots1 g2 roots2 ->
     Zlength roots1 = Zlength roots2.
 Proof.

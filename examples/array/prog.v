@@ -1,4 +1,4 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 
 Definition elt := nat.
 
@@ -26,7 +26,7 @@ Module C <: Array.
   Axiom runM : forall {A} (len : nat) (init : elt), M A -> A.
 End C.
 
-CertiCoq Register [
+CertiRocq Register [
     C.runM => "array_runM" with tinfo
   ] Include [ "prims.h" ].
 

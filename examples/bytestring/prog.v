@@ -1,4 +1,4 @@
-From CertiCoq.Plugin Require Import CertiCoq.
+From CertiRocq.Plugin Require Import CertiRocq.
 
 Require Import String.
 
@@ -46,7 +46,7 @@ Module C <: Bytestring.
   Axiom runM : forall {A} (instream outstream : stream), M A -> A.
 End C.
 
-CertiCoq Register [
+CertiRocq Register [
     C.append => "append" with tinfo,
     C.pack => "pack" with tinfo,
     C.unpack => "unpack" with tinfo,
