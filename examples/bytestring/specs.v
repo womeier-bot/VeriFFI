@@ -8,8 +8,8 @@ Import Ascii.
 Import Coq.Strings.String.
 
 #[local] Obligation Tactic := gen.
-MetaCoq Run (gen_for ascii).
-MetaCoq Run (gen_for string).
+MetaRocq Run (gen_for ascii).
+MetaRocq Run (gen_for string).
 
 
 Require Export VST.floyd.proofauto.
@@ -29,9 +29,9 @@ make_cs_preserve env_graph_gc.CompSpecs CompSpecs.
 Defined.
 
 
-MetaCoq Run (desc_gen EmptyString).
-MetaCoq Run (desc_gen String).
-MetaCoq Run (desc_gen Ascii).
+MetaRocq Run (desc_gen EmptyString).
+MetaRocq Run (desc_gen String).
+MetaRocq Run (desc_gen Ascii).
 
 (* TODO this is just Discrimination? *)
 Definition string_get_desc (x : string) : ctor_desc := 
@@ -50,24 +50,24 @@ destruct x; constructor.
 Qed.
  
 Definition tag_spec_string : ident * funspec := 
-DECLARE _get_Coq_Strings_String_string_tag
+DECLARE _get_Stdlib_Strings_String_string_tag
 WITH gv : globals, g : graph, p : rep_type,
 x : string, roots : roots_t, sh : share,
-ti : val, outlier : outlier_t, t_info : GCGraph.thread_info
+ti : val, outlier : outlier_t, t_info : GCGraph.thread_info, rh: remset_heap, rmst: remset
 PRE  [int_or_ptr_type]
 PROP (
   @is_in_graph string _ g outlier x p;
   writable_share sh  )
 (PARAMSx (  [rep_type_val g p] )
 (GLOBALSx [gv]
-(SEPx (full_gc g t_info roots outlier ti sh gv :: nil))))
+(SEPx (full_gc g t_info roots outlier ti rh rmst sh gv :: nil))))
 POST [ tulong ]
 PROP ( )
 RETURN  ( Vlong (Int64.repr (Z.of_nat (ctor_tag (string_get_desc x)))) )
-SEP (full_gc g t_info roots outlier ti sh gv).
+SEP (full_gc g t_info roots outlier ti rh rmst sh gv).
 
 Definition tag_spec_string2 : ident * funspec := 
-DECLARE _get_Coq_Strings_String_string_tag
+DECLARE _get_Stdlib_Strings_String_string_tag
 WITH g : graph, outlier: outlier_t, p : rep_type, x : string
 PRE  [int_or_ptr_type]
   PROP (@is_in_graph string _ g outlier x p )
@@ -96,7 +96,7 @@ Record alloc_package (pp: alloc_prepackage) : Type := {
    AP_tag: Z;
    AP_tag_range: 0 <= AP_tag < 256;
    AP_raw_fields_range: 0 < Zlength AP_raw_fields < two_p (WORD_SIZE * 8 - 10);
-   AP_tag_no_scan: NO_SCAN_TAG <= AP_tag -> ~In None AP_raw_fields;
+   AP_tag_no_scan: NO_SCAN_TAG <= AP_tag -> ~In RawInternal AP_raw_fields;
    AP_fields: list (EType * (VType * VType));
    AP_len: AP_n pp = (1 + Zlength AP_raw_fields)%Z;
    AP_vertex := new_copied_v (AP_g pp) O;
@@ -104,28 +104,30 @@ Record alloc_package (pp: alloc_prepackage) : Type := {
        0 AP_tag AP_tag_range AP_raw_color_range AP_raw_fields_range AP_tag_no_scan;
    AP_compat: add_node_compatible (AP_g pp) AP_vertex AP_fields;
    AP_edge_compat: edge_compatible (AP_g pp) 0 AP_raw_fields AP_fields;
-   AP_incl_outlier: incl (List_ext.filter_sum_right (List_ext.filter_option 
-                              (raw_fields AP_rvb))) (AP_outlier pp)
+   AP_incl_outlier: incl (List_ext.filter_proj raw_proj_outlier
+                              (raw_fields AP_rvb)) (AP_outlier pp)
 }.
 
 Definition AP_newg pp ap := add_node (AP_g pp) O (AP_rvb pp ap) (AP_fields pp ap).
 
 Lemma allocate_in_nursery_pf {n: Z} {nursery : space}
-   (H: 0 <= n <= nursery.(total_space)-nursery.(used_space)) :
-  0 <= nursery.(used_space)+n <= nursery.(total_space).
+   (H: 0 <= n <= nursery.(available_space)-nursery.(used_space)) :
+  0 <= nursery.(used_space)+n <= nursery.(available_space).
 Proof.
 intros.
-pose proof space_order nursery.
+pose proof used_leq_available nursery.
 lia.
 Qed.
 
 Definition allocate_in_nursery (n: Z) (nursery : space)
-   (H: 0 <= n <= nursery.(total_space)-nursery.(used_space)) :=
+   (H: 0 <= n <= nursery.(available_space)-nursery.(used_space)) :=
   {| space_start := nursery.(space_start);
      used_space := nursery.(used_space) + n;
+     available_space := nursery.(available_space);
      total_space := nursery.(total_space);
      space_sh := nursery.(space_sh);
-     space_order := allocate_in_nursery_pf H;
+     used_leq_available := allocate_in_nursery_pf H;
+     available_leq_total := nursery.(available_leq_total);
      space_upper_bound := nursery.(space_upper_bound) |}.
 
 Lemma allocate_in_full_gc_aux:
@@ -141,41 +143,34 @@ rewrite Zlength_cons in *.
 auto.
 Qed.
 
-Lemma enough_lemma: forall n tinfo, 
+Lemma enough_lemma: forall n tinfo,
   0 <= n <= headroom tinfo ->
   0 <= n <=
-    total_space (nth 0 (spaces (ti_heap tinfo)) null_space)
-       - used_space (nth 0 (spaces (ti_heap tinfo)) null_space).
+    available_space (nth_space (pt_heap (ti_heap tinfo)) 0)
+       - used_space (nth_space (pt_heap (ti_heap tinfo)) 0).
 Proof.
-unfold headroom.
+unfold headroom, nth_space.
 intros.
-destruct (heap_head_cons (ti_heap tinfo)) as [nursery [rest [? ? ] ] ].
+destruct (heap_head_cons (pt_heap (ti_heap tinfo))) as [nursery [rest [? ? ] ] ].
 rewrite H0. rewrite H1 in H. simpl. auto.
 Qed.
 
 Definition bump_alloc (pp: alloc_prepackage) : GCGraph.thread_info :=
-  let tinfo := AP_ti pp in
-  let nursery := heap_head (ti_heap tinfo)in
-   {| ti_heap_p := tinfo.(ti_heap_p);
-      ti_heap := add_node_heap 0 (ti_heap tinfo) (AP_n pp) (enough_lemma _ _ (AP_enough pp)) ;
-      ti_args := tinfo.(ti_args);
-      arg_size := tinfo.(arg_size);
-      ti_frames := tinfo.(ti_frames);
-      ti_nalloc := tinfo.(ti_nalloc) |}.
+  add_node_ti 0 (AP_ti pp) (AP_n pp) (enough_lemma _ _ (AP_enough pp)).
 
 Definition alloc_at (tinfo: GCGraph.thread_info) : val :=
-  let nursery := heap_head (ti_heap tinfo) in
+  let nursery := heap_head (pt_heap (ti_heap tinfo)) in
    offset_val (WORD_SIZE * (used_space nursery)) (space_start nursery).
 
 Definition bump_allocptr_spec: ident * funspec :=
  DECLARE _bump_allocptr
  WITH gv: globals, roots: roots_t, 
       sh: share, ti: val,
-      pp: alloc_prepackage
+      pp: alloc_prepackage, rh: remset_heap, rmst: remset
  PRE [ thread_info, size_t ]
   PROP( writable_share sh )
   PARAMS (ti; Vptrofs (Ptrofs.repr (AP_n pp))) GLOBALS (gv)
-  SEP (full_gc (AP_g pp) (AP_ti pp) roots (AP_outlier pp) ti sh gv)
+  SEP (full_gc (AP_g pp) (AP_ti pp) roots (AP_outlier pp) ti rh rmst sh gv)
  POST [ tptr int_or_ptr_type ]
   PROP( )
   RETURN ( alloc_at (AP_ti pp))
@@ -187,18 +182,18 @@ Definition bump_allocptr_spec: ident * funspec :=
         vertex_at (nth_sh (AP_g pp) O) (vertex_address (AP_newg _ pk) (new_copied_v (AP_g pp) O)) 
               (header_new (AP_rvb _ pk)) 
               (fields_new (AP_newg _ pk) (AP_rvb _ pk) (new_copied_v (AP_g pp) O))) -*
-       full_gc (AP_newg _ pk) (bump_alloc pp) roots (AP_outlier pp)  ti sh gv ).
+       full_gc (AP_newg _ pk) (bump_alloc pp) roots (AP_outlier pp)  ti rh rmst sh gv ).
 
 Definition args_spec_String : funspec := 
   WITH gv : globals, g : graph, p : rep_type,
   chs: ascii*string, roots : roots_t, sh : share,
-  ti : val, outlier : outlier_t, t_info : GCGraph.thread_info
+  ti : val, outlier : outlier_t, t_info : GCGraph.thread_info, rh: remset_heap, rmst: remset
   PRE  [int_or_ptr_type]
   PROP (writable_share sh;
         is_in_graph g outlier (String (fst chs) (snd chs)) p)
    PARAMS (rep_type_val g p)
    GLOBALS (gv)
-   SEP (full_gc g t_info roots outlier ti sh gv)
+   SEP (full_gc g t_info roots outlier ti rh rmst sh gv)
   POST [ tptr int_or_ptr_type ]
   EX  (p0 : rep_type) (p1: rep_type) (sh' : share),
   PROP (writable_share sh';
@@ -206,7 +201,7 @@ Definition args_spec_String : funspec :=
         is_in_graph g outlier (snd chs) p1)
   RETURN  ( rep_type_val g p ) 
   SEP (data_at sh' (tarray int_or_ptr_type 2) [rep_type_val g p0; rep_type_val g p1] (rep_type_val g p);
-      data_at sh' (tarray int_or_ptr_type 2) [rep_type_val g p0; rep_type_val g p1] (rep_type_val g p) -* full_gc g t_info roots outlier ti sh gv). 
+      data_at sh' (tarray int_or_ptr_type 2) [rep_type_val g p0; rep_type_val g p1] (rep_type_val g p) -* full_gc g t_info roots outlier ti rh rmst sh gv). 
   
 Definition args_spec_String2 : funspec := 
   WITH g : graph, outlier: outlier_t, p : rep_type, chs: ascii*string
@@ -228,16 +223,17 @@ Lemma args_spec_String_sub:
 Proof.
 do_funspec_sub.
 rename g into genv.
-destruct w as [[[[[[[[gv g] p] chs] roots] sh] ti] outlier] t_info].
+destruct w as [[[[[[[[[[gv g] p] chs] roots] sh] ti] outlier] t_info] rh] rmst].
 Intros.
 simpl in H2, H3.
 Exists (g,outlier,p,chs).
 simpl fst. simpl snd.
 unfold full_gc; Intros.
 rewrite !prop_true_andp by auto.
-Exists (outlier_rep outlier 
+Exists (outlier_rep outlier
        * before_gc_thread_info_rep sh t_info ti
-       * ti_token_rep (ti_heap t_info) (ti_heap_p t_info)
+       * heap_remset_rep g (pt_heap (ti_heap t_info)) rh
+       * remset_rep sh g rmst
        * spatial_gcgraph.all_string_constants Ers gv)%logic.
 apply andp_right.
 cancel.
@@ -270,15 +266,15 @@ DECLARE _get_args
         (args_spec_String2).
 
 Definition make_Coq_Strings_String_string_EmptyString_spec : ident * funspec :=
-    DECLARE _make_Coq_Strings_String_string_EmptyString
+    DECLARE _make_Stdlib_Strings_String_string_EmptyString
           (alloc_make_spec_general (@ctor_desc_of_val _ EmptyString _) 0). 
 
 Definition alloc_make_Coq_Strings_String_string_String_spec : ident * funspec :=
-    DECLARE _alloc_make_Coq_Strings_String_string_String
+    DECLARE _alloc_make_Stdlib_Strings_String_string_String
           (alloc_make_spec_general (@ctor_desc_of_val _ String _) 2).     
 
 Definition alloc_make_Coq_Strings_Ascii_ascii_Ascii_spec : ident * funspec :=
-    DECLARE _alloc_make_Coq_Strings_Ascii_ascii_Ascii
+    DECLARE _alloc_make_Stdlib_Strings_Ascii_ascii_Ascii
           (alloc_make_spec_general (@ctor_desc_of_val _ Ascii _) 8). 
 
 

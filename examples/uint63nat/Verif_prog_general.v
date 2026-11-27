@@ -246,7 +246,7 @@ Local Ltac entailer_for_return ::= idtac.
   match goal with H1 : Z.of_nat ?a < headroom _ |- _ => 
     let HEADROOM := fresh "HEADROOM" in 
     rename H1 into HEADROOM; set (N := a) in HEADROOM;
-    unfold headroom in HEADROOM
+    unfold specs_general.headroom, GCGraph.headroom in HEADROOM
   end;
   let UFA := fresh "UFA" in assert (UFA := unfold_for_allocation);
      cbv zeta in UFA; sep_apply UFA; clear UFA; Intros;
@@ -619,7 +619,7 @@ Exists (
 
   unfold space_unused_rep at 1. 
   rewrite data_at__tarray.
-  unfold headroom in headroom_size. fold hh in headroom_size.
+  unfold specs_general.headroom, GCGraph.headroom in headroom_size. fold hh in headroom_size.
   rewrite ps_size in headroom_size.
   assert (exists sp, 
         (available_space hh -
@@ -697,7 +697,7 @@ apply derives_refl.
     rewrite Zlength_map.
     rewrite Zlength_correct.
     rewrite <- ps_size. 
-    unfold headroom in headroom_size. fold hh in headroom_size.
+    unfold specs_general.headroom, GCGraph.headroom in headroom_size. fold hh in headroom_size.
     lia. } 
  
    Exists (graph_add.add_node_ti 0 tinfo _ t_size).
@@ -715,7 +715,7 @@ apply derives_refl.
   split3.
    -- apply result_in_graph; eauto. 
    -- split3; [split | | ].
-      ++ unfold headroom. simpl. autorewrite with graph_add.
+      ++ unfold specs_general.headroom, GCGraph.headroom. simpl. autorewrite with graph_add.
          unfold fds.
          rewrite map_length. 
 unfold add_node_part_heap.
@@ -746,23 +746,13 @@ cbn [spaces nth_space]. autorewrite with graph_add.
       ++  apply add_node_gc_condition_prop_general; eauto.
       destruct gc_cond as [_ [[ _ [ _ [ _ OUTL ]]] _]].
       apply (ctor_in_graphs_has _ _ _ _ _ OUTL args_in_graph).
-      ++ autorewrite with graph_add. clear - rem_set_ok_prop. 
-          unfold remembered_set_ok in *. split3; try apply rem_set_ok_prop.
-          ** destruct rem_set_ok_prop as [nube [rc rgc]]. clear - nube.
-             unfold no_unrecorded_backward_edge_from in *.
-             autorewrite with graph_add in *. intros.  
-             autorewrite with graph_add in H. 
-             Print add_node_graph_has_e.
-             apply add_node_graph_has_e in H; eauto. 
-              2, 3, 4: admit.
-             destruct H; eauto. admit.
-             intuition eauto.
-              Search dst add_node.
-        (*      Search graph_has_e add_node. *)
-
- eapply remembered_set_ok_add_node_0; eauto. (* TODO *)  admit. admit. admit. admit. admit. admit.
-          ** admit. 
-         (*  ** eapply remset_heap_size_preserved; try eauto. admit. *)
+      ++ eapply remembered_set_ok_add_node_0.
+         ** exact graph_has_gen_0.
+         ** apply get_fields_edge_compatible.
+         ** assumption.
+         ** apply remset_heap_and_heap_compatible_add_node_0.
+            exact (proj2 (proj2 (proj1 (proj2 rem_set_ok_prop)))).
+         ** exact rem_set_ok_prop.
      * (* Ensuring that the spatial part holds. *)
 
 
@@ -975,19 +965,20 @@ with
   
     unfold vertex_at.
     simpl. 
-    apply sepcon_derives.  { 
-      apply derives_refl'. f_equal. 
-      - f_equal. 
-      unfold fds. rewrite Zlength_map. rewrite Zlength_correct.
-      simpl. 
-      rewrite SPACE_NONEMPTY. simpl. lia. 
-      - unfold offset_val. unfold field_address0.
-      simpl. rewrite !SPACE_NONEMPTY. simpl. 
-      rewrite isptr_eq. simpl.
-      rewrite if_true by auto.
-      f_equal. rewrite Ptrofs.add_assoc. f_equal. 
-      unfold fds. rewrite Zlength_map.  rewrite ptrofs_add_repr.
-      f_equal. rewrite Zlength_correct. unfold WORD_SIZE. rep_lia. *)
+    apply sepcon_derives.  {
+      apply derives_refl'. f_equal.
+      - f_equal.
+        + rewrite SPACE_NONEMPTY. simpl. f_equal.
+          * f_equal. unfold fds. rewrite Zlength_map, Zlength_correct, Zpos_P_of_succ_nat. lia.
+          * unfold field_address0. rewrite if_true by auto.
+            rewrite isptr_eq. simpl. f_equal. rewrite Ptrofs.add_assoc. f_equal.
+            unfold fds. rewrite Zlength_map, Zlength_correct, ptrofs_add_repr.
+            f_equal. unfold WORD_SIZE. rep_lia.
+        + destruct rem_set_ok_prop as [_ [[_ [Hitems _]] _]].
+          eapply heap_remset_rep_add_node_0; eauto using graph_has_gen_O.
+      - destruct rem_set_ok_prop as [_ [[Hext _] _]].
+        apply remset_rep_add_node_old; [apply graph_has_gen_O | ].
+        eapply remset_graph_outlier_compatible_weaken; eauto.
     }
 
     unfold vals. rewrite to_from_vec.
@@ -1056,10 +1047,6 @@ assert (forall g (x : field_t),
     reflexivity.
   }
 
-(*  assert (forall g x, 
-    rep_type_val g (field_t_rep_type g x) = field2val (Z.of_nat t) g x
-  ).
-  { intros. destruct x; eauto. simpl. destruct s; eauto. rewrite if_true by rep_lia. auto.   } *)
   remember ( add_node gr 0
   (newRaw v (Z.of_nat t) (map rep_field ps) R1 R2 R3)
   (get_fields gr 0 ps 0)) as g'.
@@ -1112,5 +1099,5 @@ assert (forall g (x : field_t),
        if_tac; [  | destruct H7; contradiction].
        cancel.
 }
-Admitted.
+Qed.
 

@@ -1706,9 +1706,9 @@ Proof.
         symmetry.
         apply add_node_dst.
         exact Hnot.
-      } admit. 
-(*       rewrite Hdst in Hbackedge.
-      eapply Hback; eauto. *)
+      }
+      rewrite Hdst in Hbackedge |- *.
+      eapply Hback; eauto.
 
   - split.
     + (* Remset compatibility *)
@@ -1719,9 +1719,8 @@ Proof.
         rewrite Forall_forall in Hext |- *.
         intros re Hin.
         specialize (Hext re Hin).
-        destruct re; simpl in *;
-          eauto using add_node_graph_has_v_impl.
-      admit.
+        destruct re; unfold remset_ext_compatible, exterior_compatible in *;
+          simpl in *; eauto using add_node_graph_has_v_impl.
 
       * split.
         -- (* Interior entries remain valid *)
@@ -1744,18 +1743,18 @@ Proof.
                 u <> new_copied_v g 0).
               {
                 eapply graph_has_v_not_eq; eauto.
-              } 
-              admit.
- (*              rewrite
-                (add_node_vlabel_old g 0 lb es u Hfresh).
-              repeat split;
-                eauto using add_node_graph_has_v_impl. *)
+              }
+              unfold graph_gen.update_vlabel.
+              destruct (EquivDec.equiv_dec (new_copied_v g 0) u) as [Heq | _];
+                [ exfalso; apply Hfresh; symmetry; exact Heq | ].
+              split; [ apply add_node_graph_has_v_impl; auto | ].
+              split; [ exact Hpos | exact Htag ].
 
         -- exact Hsize.
 
     + (* Generation compatibility: rh and rmst unchanged *)
       exact Hremgen.
-Admitted.
+Qed.
 
 
 Lemma remset_heap_size_preserved
@@ -1782,9 +1781,8 @@ Proof.
   - intros i Hi.
     assert (Hi' : 0 <= i < Zlength (spaces h)).
     {
-      rewrite (spaces_size h).
-      (* rewrite (spaces_size h') in Hlen.
-      lia. *) admit.
+      rewrite (spaces_size h) in Hlen |- *.
+      lia.
     }
     specialize (Hsame i Hi').
     destruct Hsame as [Hstart [Htotal Havail]].
@@ -1792,6 +1790,133 @@ Proof.
     unfold remset_space_size_compatible in *.
     rewrite Hstart, Htotal, Havail.
     exact Hitems.
-Admitted.
+Qed.
 
 
+
+(** Adding a node keeps the number of generations and all space starts. *)
+Lemma add_node_g_gen_length g to lb es :
+  graph_has_gen g to ->
+  length (g_gen (glabel (add_node g to lb es))) = length (g_gen (glabel g)).
+Proof.
+  intros H. simpl. unfold copy_v_update_glabel. simpl. rewrite cvmgil_length; auto.
+Qed.
+
+Lemma add_node_part_heap_starts to hp off H :
+  map space_start (spaces (add_node_part_heap to hp off H)) =
+  map space_start (spaces hp).
+Proof.
+  unfold add_node_part_heap; simpl.
+  rewrite <- upd_Znth_map.
+  change (space_start (add_node_space _ _ _ _)) with
+    (space_start (nth to (spaces hp) null_space)).
+  destruct (Z_lt_dec (Z.of_nat to) (Zlength (spaces hp))) as [Hlt | Hge].
+  - rewrite <- (map_nth space_start).
+    apply (@upd_Znth_triv val (space_start null_space)); [rewrite Zlength_map; lia | ].
+    rewrite (@nth_Znth' val (space_start null_space)). reflexivity.
+  - rewrite upd_Znth_out_of_range; auto. rewrite Zlength_map; lia.
+Qed.
+
+Lemma add_node_part_heap_nth_other to hp off H n :
+  n <> to ->
+  nth n (spaces (add_node_part_heap to hp off H)) null_space =
+  nth n (spaces hp) null_space.
+Proof.
+  intros Hn. unfold add_node_part_heap; simpl.
+  rewrite !(@nth_Znth' space null_space).
+  destruct (Z_lt_dec (Z.of_nat to) (Zlength (spaces hp))) as [Hlt | Hge].
+  - apply upd_Znth_diff_strong; lia.
+  - rewrite upd_Znth_out_of_range; auto; lia.
+Qed.
+
+Lemma add_node_part_heap_nth_total to hp off H n :
+  total_space (nth n (spaces (add_node_part_heap to hp off H)) null_space) =
+  total_space (nth n (spaces hp) null_space).
+Proof.
+  destruct (Nat.eq_dec n to) as [-> | Hn].
+  - unfold add_node_part_heap; simpl.
+    rewrite !(@nth_Znth' space null_space).
+    destruct (Z_lt_dec (Z.of_nat to) (Zlength (spaces hp))) as [Hlt | Hge].
+    + rewrite upd_Znth_same by lia.
+      change (total_space (add_node_space _ ?sp _ _)) with (total_space sp).
+      rewrite (@nth_Znth' space null_space). reflexivity.
+    + rewrite upd_Znth_out_of_range by lia.
+      rewrite (@nth_Znth' space null_space). reflexivity.
+  - rewrite add_node_part_heap_nth_other; auto.
+Qed.
+
+Lemma add_node_safe_to_copy_heap0 g h lb es off H :
+  graph_has_gen g 0 ->
+  safe_to_copy_heap g h ->
+  safe_to_copy_heap (add_node g 0 lb es) (add_node_part_heap 0 h off H).
+Proof.
+  intros Hg Hsafe n Hn.
+  rewrite add_node_graph_has_gen in Hn by assumption.
+  specialize (Hsafe n Hn).
+  unfold safe_to_copy_gen_heap, total_size, rest_gen_size, nth_space in *.
+  rewrite add_node_part_heap_nth_total.
+  rewrite add_node_part_heap_nth_other by lia.
+  exact Hsafe.
+Qed.
+
+(** Remembered sets are not affected by adding a node to generation 0. *)
+Lemma remset_graph_outlier_compatible_weaken g outlier rmst :
+  remset_graph_outlier_compatible g outlier rmst -> remset_graph_compatible g rmst.
+Proof.
+  unfold remset_graph_outlier_compatible, remset_graph_compatible.
+  apply Forall_impl. intros [p a | v a]; simpl; auto.
+Qed.
+
+Lemma remset_item_val_add_node_old g to lb es from rmst item :
+  graph_has_gen g to ->
+  remset_item_compatible g from rmst item ->
+  remset_item_val (add_node g to lb es) item = remset_item_val g item.
+Proof.
+  intros Hg Hc. destruct item as [a | [v pos]]; simpl in *; auto.
+  destruct Hc as [Hv _].
+  rewrite add_node_vertex_address_old; auto.
+Qed.
+
+Lemma heap_remset_rep_add_node_0 g h rh lb es off H from rmst :
+  graph_has_gen g 0 ->
+  remset_and_remset_heap_compatible g from rmst rh ->
+  heap_remset_rep g h rh =
+  heap_remset_rep (add_node g 0 lb es) (add_node_part_heap 0 h off H) rh.
+Proof.
+  intros Hg Hc.
+  unfold remset_and_remset_heap_compatible, remset_and_remset_space_compatible in Hc.
+  assert (Hrs : forall rs, In rs rh ->
+            map (remset_item_val (add_node g 0 lb es)) rs = map (remset_item_val g) rs).
+  { intros rs Hin. rewrite Forall_forall in Hc. specialize (Hc rs Hin).
+    rewrite Forall_forall in Hc. apply map_ext_in. intros item Hitem.
+    eapply remset_item_val_add_node_old; eauto. }
+  unfold heap_remset_rep.
+  pose proof (spaces_size h) as Hsz.
+  unfold add_node_part_heap; simpl.
+  destruct (spaces h) as [| sp0 rest] eqn:Hsp.
+  { rewrite Zlength_nil in Hsz. rewrite MAX_SPACES_eq in Hsz. discriminate. }
+  rewrite upd_Znth0.
+  destruct rh as [| rs0 rh']; [reflexivity |].
+  simpl combine. simpl iter_sepcon.
+  f_equal.
+  - unfold spatial_gcgraph.space_remset_rep. simpl.
+    rewrite Hrs by (left; reflexivity). reflexivity.
+  - apply iter_sepcon_func_strong. intros [sp rs] Hin.
+    apply in_combine_r in Hin.
+    unfold spatial_gcgraph.space_remset_rep.
+    rewrite Hrs by (right; exact Hin). reflexivity.
+Qed.
+
+Lemma remset_heap_and_heap_compatible_add_node_0 rh h off H :
+  remset_heap_and_heap_compatible rh h ->
+  remset_heap_and_heap_compatible rh (add_node_part_heap 0 h off H).
+Proof.
+  unfold remset_heap_and_heap_compatible. intros Hc.
+  pose proof (spaces_size h) as Hsz.
+  unfold add_node_part_heap; simpl.
+  destruct (spaces h) as [| sp0 rest] eqn:Hsp.
+  { rewrite Zlength_nil in Hsz. rewrite MAX_SPACES_eq in Hsz. discriminate. }
+  rewrite upd_Znth0.
+  inversion Hc as [| rs0 sp0' rh' rest' Hhd Htl]; subst.
+  constructor; auto.
+Qed.

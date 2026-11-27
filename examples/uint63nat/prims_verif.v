@@ -228,13 +228,15 @@ Proof.
   - (* During the loop *)
     assert (n - m <> 0)%nat by lia.
     forward_call (gv, g', [v], (m%nat; tt) , roots, sh, ti, outlier, t_info', rh, rmst).
-    { split; simpl; auto. }
+    { split; [ unfold ctor_in_graphs; simpl; auto | ].
+      unfold specs_general.headroom, GCGraph.headroom in *. lia. }
     Intros v'.  destruct v' as ((v'&g'')&ti').
     unfold fst, snd in *. 
     forward. 
     Exists (v', S m, g'', ti').
     entailer!!.
-    split.
+    split3.
+     * unfold specs_general.headroom, GCGraph.headroom in *. lia.
      * eapply gc_graph_iso_trans; eassumption.
      * repeat f_equal.  lia.
   - (* After the loop *)
@@ -479,7 +481,7 @@ forward_while
   forward_call (gv, g'', [v0'], m', roots'', sh, ti, outlier, t_info'', rh'', rmst'').
    * split.
      -- split; auto. reflexivity. 
-     -- clear - H6. rewrite Int.signed_repr in H6 by rep_lia. rep_lia.
+     -- clear - H6. unfold specs_general.headroom, GCGraph.headroom in *. rewrite Int.signed_repr in H6 by rep_lia. rep_lia.
    * Intros vret.
      destruct vret as [[ v2 g'''] t_info'''].
      simpl snd in *. simpl fst in *.

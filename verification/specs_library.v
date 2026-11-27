@@ -40,11 +40,14 @@ Definition gc_condition_prop g (t_info: GCGraph.thread_info) roots outlier   (rm
   garbage_collect_condition g (pt_heap (ti_heap t_info))
   /\ super_compatible g (pt_heap (ti_heap t_info))
        (frames2rootpairs (ti_frames t_info)) roots outlier
-  /\ safe_to_copy g
+  /\ safe_to_copy_heap g (pt_heap (ti_heap t_info))
   /\ gc_correct.sound_gc_graph g
-  /\ copy_compatible g
-  /\ remembered_set_ok 0 g (pt_heap (ti_heap t_info))
-       outlier (rs_heap (ti_heap t_info)) rmst.
+  /\ copy_compatible g.
+(* Note: the remembered-set invariant is *not* part of [gc_condition_prop].
+   It is stated (as in CertiGC's [garbage_collect_spec]) for the separately
+   tracked remset heap [rh], see [full_gc] below.  Stating it here for
+   [rs_heap (ti_heap t_info)] is not preserved by the GC spec, which only
+   talks about [rh]. [rmst] is kept as a parameter for now. *)
 (*
 Definition space_rest_rep {cs : compspecs} (sp: space): mpred :=
   if (Val.eq sp.(space_start) nullval)

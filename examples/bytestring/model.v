@@ -151,7 +151,7 @@ Module Bytestring_Proofs.
 
 Require Import VeriFFI.generator.InGraph.
 Lemma bytestring_iso : 
-  forall (g g' : LGraph) (roots : list rep_type) (roots' : list root_t) (p : rep_type) 
+  forall (g g' : LGraph) (roots : list rep_type) (roots' : list exterior_t) (p : rep_type) 
   (n : FM.bytestring) (outliers : outlier_t),
 gc_correct.sound_gc_graph g ->
 gc_correct.sound_gc_graph g' ->
@@ -159,10 +159,10 @@ no_dangling_dst g ->
 @graph_predicate _ GraphPredicate_bytestring_foreign g outliers n p ->
 reachable_p g roots p ->
 forall (vmap12 vmap21 : VType -> VType) (emap12 emap21 : EType -> EType),
-roots' = map (root_map vmap12) (map roots_rep_type roots) ->
+roots' = map (exterior_map vmap12) (map roots_rep_type roots) ->
 graph_isomorphism.label_preserving_graph_isomorphism_explicit
-  (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_sum_right (map roots_rep_type roots)))
-  (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_sum_right roots')) vmap12 vmap21 emap12 emap21 ->
+  (subgraph2.reachable_sub_labeledgraph g (List_ext.filter_proj exterior_proj_vertex (map roots_rep_type roots)))
+  (subgraph2.reachable_sub_labeledgraph g' (List_ext.filter_proj exterior_proj_vertex roots')) vmap12 vmap21 emap12 emap21 ->
 @graph_predicate _ GraphPredicate_bytestring_foreign g' outliers n (lift vmap12 p). 
 Proof. 
   prove_isomorphism.

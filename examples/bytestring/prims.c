@@ -117,7 +117,7 @@ size_t bytestrlen(value s)
 unsigned char ascii_to_char(value x) {
   unsigned char c = 0;
   for(unsigned int i = 0; i < 8; i++) {
-    unsigned int tag = get_Coq_Init_Datatypes_bool_tag(get_args(x)[i]);
+    unsigned int tag = get_Corelib_Init_Datatypes_bool_tag(get_args(x)[i]);
     c += !tag << i;
   }
   return c;
@@ -127,9 +127,9 @@ unsigned char ascii_to_char(value x) {
 
 value bool_to_value(_Bool b) {
   if(b)
-    return make_Coq_Init_Datatypes_bool_true();
+    return make_Corelib_Init_Datatypes_bool_true();
   else
-    return make_Coq_Init_Datatypes_bool_false();
+    return make_Corelib_Init_Datatypes_bool_false();
 }
 
 value char_to_value(struct thread_info *tinfo, unsigned char c) {
@@ -137,14 +137,14 @@ value char_to_value(struct thread_info *tinfo, unsigned char c) {
   for(unsigned int i = 0; i < 8; i++) {
     v[i] = bool_to_value(c & (1 << i));
   }
-  return alloc_make_Coq_Strings_Ascii_ascii_Ascii(tinfo, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+  return alloc_make_Stdlib_Strings_Ascii_ascii_Ascii(tinfo, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 }
 
 value string_to_value(struct thread_info *tinfo, unsigned char *s) {
-  value temp = make_Coq_Strings_String_string_EmptyString();
+  value temp = make_Stdlib_Strings_String_string_EmptyString();
   for (unsigned int i = strlen(s); 0 < i; i--) {
     value c = char_to_value(tinfo, s[i-1]);
-    temp = alloc_make_Coq_Strings_String_string_String(tinfo, c, temp);
+    temp = alloc_make_Stdlib_Strings_String_string_String(tinfo, c, temp);
   }
   return temp;
 }
@@ -251,7 +251,7 @@ value pack(struct thread_info *tinfo, value save0)
   BEGINFRAME(tinfo,1)
   value temp = save0;
   size_t i, len = 0;
-  while(get_Coq_Strings_String_string_tag(temp) == 1) {
+  while(get_Stdlib_Strings_String_string_tag(temp) == 1) {
     len++;
     temp = get_args(temp)[1];
   } 
@@ -265,7 +265,7 @@ value pack(struct thread_info *tinfo, value save0)
 
   unsigned char *ptr = (unsigned char *) (argv + 1LLU);
   temp = save0;
-  while(get_Coq_Strings_String_string_tag(temp) == 1) {
+  while(get_Stdlib_Strings_String_string_tag(temp) == 1) {
     *ptr = ascii_to_char(get_args(temp)[0]);
     ptr++;
     temp = get_args(temp)[1];
@@ -287,14 +287,14 @@ value unpack(struct thread_info *tinfo, value save0)
 {
   unsigned char c; value v;
   size_t len = bytestrlen(save0);
-  value save1 = make_Coq_Strings_String_string_EmptyString();
+  value save1 = make_Stdlib_Strings_String_string_EmptyString();
   BEGINFRAME(tinfo,2)
   while (len--) {
     nalloc=12;   // 3 for the String constructor, 9 for the ASCII constructor.
     GC_SAVE2
     c = ((unsigned char*)save1)[len];
     v = char_to_value(tinfo, c);
-    save1 = alloc_make_Coq_Strings_String_string_String(tinfo, v, save1);
+    save1 = alloc_make_Stdlib_Strings_String_string_String(tinfo, v, save1);
   }
   return save1;
   ENDFRAME
@@ -375,14 +375,14 @@ value scan_bytestring(struct thread_info *tinfo, value save0)
 
 typedef enum { PURE, BIND, PRINT, SCAN } M;
 
-extern M get_prog_C_MI_tag(value action);
+/* tag function generated in glue.h: get_VeriFFI_examples_bytestring_prog_C_MI_tag */
 
 value runM(struct thread_info * tinfo, value a, value instream, value outstream, value action)
 {
   /* a is computationally irrelevant, any valid reptype can be passed */
   value temp, arg0, arg1;
   BEGINFRAME(tinfo,4)
-  switch (get_prog_C_MI_tag(action)) {
+  switch ((M) get_VeriFFI_examples_bytestring_prog_C_MI_tag(action)) {
     case PURE:
       return get_args(action)[1];
     case BIND:

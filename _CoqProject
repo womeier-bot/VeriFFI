@@ -47,10 +47,10 @@ examples/array/prog.v
 examples/array/model.v
 examples/array/glue.v
 
-# examples/bytestring/prog.v
-# examples/bytestring/model.v
-# examples/bytestring/glue.v
-# examples/bytestring/Verif_prog.v
-# examples/bytestring/prims.v
-# examples/bytestring/specs.v
-# examples/bytestring/prims_verif.v
+examples/bytestring/prog.v
+examples/bytestring/model.v
+examples/bytestring/glue.v
+examples/bytestring/Verif_prog.v
+examples/bytestring/prims.v
+examples/bytestring/specs.v
+examples/bytestring/prims_verif.v
