@@ -5,44 +5,14 @@ From compcert Require Import Integers.
 From Wasm Require Import interpreter_ctx.
 From wasmcomponents Require Import component_binary_parser component_ast
   stateful_host stateful_execution.
-From VeriFFI.wasm Require Import Binary Contracts.
+From VeriFFI.wasm Require Import Binary Contracts UnaryShell.
 Require Import impl.
 Import ListNotations.
 Open Scope string_scope.
 Open Scope N_scope.
 
-(** Recognize precisely the supported linked shell. Indices below are in
-    the separate module/instance/function/memory/type spaces, not byte offsets. *)
-Definition shell backend adapter := [
-  DeclCoreModule backend;
-  DeclType (CTInstance [CTDDefine (CTDefined (CVEnum ["out-of-memory";"out-of-range"]));
-                        CTDExport "error" (CTR SortType 0)]);
-  DeclImport ("certirocq:abi/errors@0.1.0",CTR SortInstance 0);
-  DeclAlias (AliasExport SortType 0 "error");
-  DeclImport ("error",CTR SortType 1);
-  DeclCoreModule adapter;
-  DeclCoreInstance (CoreInstantiate 0 []);
-  DeclCoreInstance (CoreInstantiate 1 [("rocq",0)]);
-  DeclAlias (AliasCoreExport SortCoreMemory 0 "memory");
-  DeclType (CTDefined (CVResult (Some CVBool) (Some (CVIndex 2))));
-  DeclType (CTFunc (Build_component_functype [("b",CVBool)] [("",CVIndex 3)]));
-  DeclAlias (AliasCoreExport SortCoreFunc 1 "negb");
-  DeclCanon (CanonLift 0 [CanonOptMemory 0] 4);
-  DeclExport ("negb",SortFunc,0,None)].
-Definition ordered := filter (fun d => match d with DeclCustom _ _ => false | _ => true end).
-Definition frame_name f name :=
-  named name (map (fun e => (String.string_of_list_byte (exportinst_name e),
-                              exportinst_val e)) (inst_exports (f_inst f))).
-Definition link backend adapter :=
-  let? (s,r) := instantiate_stateful 100 empty_stateful_store backend [] in
-  let? externs := traverse (fun i =>
-    if String.eqb (String.string_of_list_byte (imp_module i)) "rocq"
-    then frame_name r (String.string_of_list_byte (imp_name i)) else None)
-    (mod_imports adapter) in
-  let? (s',a) := instantiate_stateful 100 s adapter externs in
-  match frame_name r "memory", frame_name a "negb" with
-  | Some (EV_mem m), Some (EV_func f) => Some (s',m,f) | _,_ => None end.
-
+Definition shell := unary_shell "negb" "b" CVBool.
+Definition link := UnaryShell.link "negb".
 Definition bool_arg (b : bool) := VAL_num (VAL_int32 (Wasm_int.Int32.repr (if b then 1 else 0))).
 Definition instrs b f := (v_to_e_list [bool_arg b] ++ [AI_invoke f])%list.
 Definition reduces argv s f st vs :=
@@ -64,8 +34,6 @@ Definition descr m := @ARG wasm_rep bool (rep m) (fun _ => @RES wasm_rep bool (r
 Definition source m : reflect (descr m).
 Proof. intros [b []]. exact (Impl.negb b). Defined.
 
-Definition modules ds := flat_map (fun d => match d with
-  | DeclCoreModule m => [m] | _ => [] end) ds.
 Definition ready :=
   match run_parse_component certirocq_bytes with inl (Build_component ds) =>
     match modules ds with [backend;adapter] => link backend adapter | _ => None end

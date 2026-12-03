@@ -46,3 +46,18 @@ WASMCOMPONENTS=/path/to/wasmcomponents bash wasm/check.sh
 The generated Makefile embeds that emitted backend and `adapter.wat` into
 `component.wat`; the Wasm proof environment and compiler environment can use
 different OCaml builds.
+
+## Primitive integers
+
+[`Plus1.v`](Plus1.v) checks a second generated component using
+`Uint63.int -> Uint63.int` at source and `u64 -> result<u64,error>` at the
+component boundary. The source addition theorem is universal. The compiled
+closure and glue proofs cover inputs 0, 42, 2^32 and 2^63-1 (wrap to zero);
+separate adapter proofs cover range rejection at 2^63 and 2^64-1. Unlike
+the Boolean domain, these cases do not exhaust the input type.
+
+[`Plus1Roundtrip.v`](Plus1Roundtrip.v) computes both parses and proves the
+embedded module AST equals that of the standalone CertiRocq output. It also
+proves `parse(print(m)) = Some m` for this backend. `check.sh` compares both
+Rocq byte lists with their respective binary files before checking the proofs.
+Use `plus1` in place of `negb` in the regeneration commands above.
