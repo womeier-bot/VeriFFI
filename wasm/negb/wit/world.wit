@@ -1,7 +1,0 @@
-package local:demo;
-
-world wrapper-world {
-    use certirocq:abi/errors@0.1.0.{error};
-
-    export negb: func(b: bool) -> result<bool, error>;
-}
